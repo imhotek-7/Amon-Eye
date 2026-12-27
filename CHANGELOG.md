@@ -26,9 +26,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   bind-address option is removed (LAN = `0.0.0.0`, WAN = `127.0.0.1`) and the remaining
   options are renumbered (`[3]` captures, `[4]` port, `[5]` capture folder, `[6]` template,
   `[7]` import template, `[8]` HTTPS).
+- **Tunnel DNS failure hint**: when ngrok/cloudflared logs a DNS lookup timeout or missing
+  host, Amon-Eye prints once how to test DNS, switch DNS servers, reconnect Wi-Fi or fall back
+  to cloudflared, while the tunnel keeps retrying.
 - Smoke tests for the LAN/WAN menu, tunnel submenu, tunnel command flags (HTTPS/HTTP),
-  public URL parsing for cloudflared/ngrok, ngrok token configuration and local `.tools`
-  lookup.
+  public URL parsing for cloudflared/ngrok, ngrok token configuration, DNS hint detection and
+  local `.tools` lookup.
 
 - `BIND_HOST` setting (default `0.0.0.0`) for LAN exposure, now driven by the dedicated
   `[1] Start server on LAN` option; WAN sessions use `WAN_LOCAL_HOST = 127.0.0.1`.

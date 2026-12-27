@@ -1265,6 +1265,22 @@ def extract_public_url(provider, text):
     # Return None when the line does not contain a public URL.
     return None
 
+# Return an actionable hint when a tunnel log line reports a DNS failure.
+def tunnel_dns_hint(line):
+    # Normalize the log line to make the checks case-insensitive.
+    lowered = line.lower()
+    # Detect Go DNS resolver timeout or missing-host errors.
+    if "lookup" in lowered and ("i/o timeout" in lowered or "no such host" in lowered):
+        # Tell the user how to test DNS and how to recover quickly.
+        return (
+            "DNS lookup failed (network or hotspot DNS timeout). Test with: "
+            "getent ahostsv4 connect.ngrok-agent.com - if it hangs, switch DNS "
+            "(sudo resolvectl dns wlo1 9.9.9.9 1.1.1.1 && sudo resolvectl flush-caches), "
+            "reconnect Wi-Fi, or use cloudflared via [2] -> [1]. The tunnel keeps retrying."
+        )
+    # Return None when the line is not a DNS failure.
+    return None
+
 # Ask for the ngrok auth-token and save it in the background configuration.
 def configure_ngrok_token(tool):
     # Ask for the token without echoing it in the terminal.
@@ -1609,6 +1625,8 @@ def run_wan_tunnel(provider, tool):
     started = time.time()
     # Show the waiting notice at most once.
     waiting_notice = False
+    # Show the DNS failure hint at most once.
+    dns_hint_shown = False
     # Print the tunnel command in muted text so advanced users can see it.
     print(MUTED + "  [tunnel] " + " ".join(command) + RESET)
     # Keep reading logs until the tunnel exits or the user presses CTRL+C.
@@ -1663,6 +1681,16 @@ def run_wan_tunnel(provider, tool):
             if any(marker in line for marker in ("ERR", "error", "failed", "lvl=eror")):
                 # Show the error line in red so problems are visible.
                 print(RED + "  [tunnel] " + line + RESET)
+                # Show a one-time recovery hint when the tunnel cannot resolve DNS.
+                if not dns_hint_shown:
+                    # Build the DNS hint from the current error line.
+                    hint = tunnel_dns_hint(line)
+                    # Print the hint only when the line describes a DNS failure.
+                    if hint:
+                        # Show the actionable hint in amber.
+                        print(AMBER + "  [!] " + hint + RESET)
+                        # Do not repeat the hint on every retry.
+                        dns_hint_shown = True
         # Wait for the process status after the output closed.
         try:
             # Give the process a short moment to finish.

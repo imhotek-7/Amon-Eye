@@ -565,6 +565,13 @@ Troubleshooting:
   `--protocol http2` if Cloudflare logs `Register tunnel error ... context deadline exceeded`.
 - Cloudflare Tunnel does not need a firewall rule for the Amon-Eye port: the tunnel process
   connects to `127.0.0.1` from the same machine, and ufw allows outgoing connections.
+- **ngrok DNS timeout** (`dial tcp: lookup connect.ngrok-agent.com: i/o timeout`): this is a
+  DNS/network problem, not an Amon-Eye or authtoken problem. Test with
+  `getent ahostsv4 connect.ngrok-agent.com`; if it hangs, reconnect Wi-Fi/hotspot, switch DNS
+  (for example `sudo resolvectl dns wlo1 9.9.9.9 1.1.1.1 && sudo resolvectl flush-caches`),
+  or use `cloudflared` (`[2]` → `[1]`). Amon-Eye prints this hint once when it sees the error
+  and keeps the tunnel retrying until `Ctrl+C`. The `failed to check for update` warning is
+  harmless.
 - If everything works locally but remote pages time out, make sure the tunnel runs on the
   same machine and targets the right scheme (`https://127.0.0.1:3333` with
   `--no-tls-verify` for cloudflared while HTTPS is on, `http://127.0.0.1:3333` if you

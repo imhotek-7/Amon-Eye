@@ -376,6 +376,23 @@ class AmonEyeSmokeTests(unittest.TestCase):
         # The secret token must not be printed in the timeout message.
         self.assertNotIn("secret-token", output.getvalue())
 
+    # Check that DNS timeout errors produce an actionable hint only when relevant.
+    def test_tunnel_dns_hint(self):
+        # Simulate the ngrok DNS timeout line from a flaky hotspot.
+        line = 'lvl=eror msg="failed to reconnect session" err="dial tcp: lookup connect.ngrok-agent.com: i/o timeout"'
+        # The helper must return a hint mentioning DNS and cloudflared.
+        hint = self.mod.tunnel_dns_hint(line)
+        # The hint must exist and contain the diagnostic command.
+        self.assertIsNotNone(hint)
+        # Check the resolution test command is included.
+        self.assertIn("getent ahostsv4 connect.ngrok-agent.com", hint)
+        # Check the cloudflared fallback is suggested.
+        self.assertIn("cloudflared", hint)
+        # A missing-host error must also be recognized.
+        self.assertIsNotNone(self.mod.tunnel_dns_hint("lookup connect.ngrok-agent.com: no such host"))
+        # Unrelated update warnings must not trigger the DNS hint.
+        self.assertIsNone(self.mod.tunnel_dns_hint('lvl=warn msg="failed to check for update" err="context deadline exceeded"'))
+
     # Check that tunnel clients are found in the local .tools folder when not on PATH.
     def test_find_tunnel_tool_uses_local_tools_folder(self):
         # Store the current tools directory and point it at the temporary folder.
