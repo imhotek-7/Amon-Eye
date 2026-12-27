@@ -84,8 +84,8 @@ DISCORD_URL = "https://discord.gg/xQjdqTBzGs"
 PORT = 3333
 # Bind address of the Flask server: 0.0.0.0 listens on the LAN, 127.0.0.1 stays local only.
 BIND_HOST = "0.0.0.0"
-# HTTPS is off by default: menu option [8] enables a self-signed HTTPS server (needed for camera prompts on other devices).
-HTTPS_ENABLED = False
+# HTTPS is on by default with a self-signed certificate (needed for camera prompts on other devices); menu [8] can turn it off.
+HTTPS_ENABLED = True
 # Folder that stores the self-signed certificate and its private key (Git-ignored by *.pem).
 CERT_DIR = "certs"
 # Path of the self-signed certificate used when HTTPS is enabled.
@@ -1086,8 +1086,8 @@ def start_server_flow():
 
 # Start the Flask server until the user presses CTRL+C.
 def start_server():
-    # Tell Python that we are resetting the globals shared with the Flask routes.
-    global CAPTURE_COUNT, LIVE_FRAME, LIVE_ID, VIDEO_FILE, VIDEO_SIZE
+    # Tell Python that we are resetting the globals shared with the Flask routes and may switch HTTPS off.
+    global CAPTURE_COUNT, LIVE_FRAME, LIVE_ID, VIDEO_FILE, VIDEO_SIZE, HTTPS_ENABLED
     # Reset the capture counter for this new server session.
     CAPTURE_COUNT = 0
     # Forget any live frame left from a previous session.
@@ -1100,8 +1100,10 @@ def start_server():
     VIDEO_SIZE = 0
     # Refresh the self-signed certificate so it covers the current LAN addresses.
     if HTTPS_ENABLED and not ensure_certificate():
-        # Stop the launch instead of silently falling back to plain HTTP.
-        return
+        # Fall back to plain HTTP when the certificate cannot be generated (for example when openssl is missing).
+        HTTPS_ENABLED = False
+        # Tell the user clearly that the server will start over plain HTTP.
+        print(AMBER + "HTTPS unavailable: falling back to HTTP. Camera prompts will only work on 127.0.0.1." + RESET)
     # Play the server launch animation first.
     ignite_server()
     # Build the ssl_context argument only when HTTPS is enabled (Werkzeug expects certificate and key files).
