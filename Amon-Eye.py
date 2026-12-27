@@ -565,36 +565,6 @@ def print_header():
     print(MUTED + SEPARATOR + RESET)
 
 # Draw an animated progress bar with a label, a color, a duration and a prefix.
-def animate_bar(label, color, duration, prefix="[boot]"):
-    # Number of cells in the progress bar.
-    width = 20
-    # Print a full static bar when animations are disabled (pipe, file, test).
-    if not ANIMATIONS:
-        # Print the label followed by a full bar at 100%.
-        print(MUTED + f"{prefix} {label}" + RESET + " " + color + "[" + "█" * width + "]" + RESET + " 100%")
-        # Stop the function here.
-        return
-    # Number of frames: one frame for every possible fill level.
-    frames = width + 1
-    # Delay between two frames so the whole animation lasts "duration" seconds.
-    delay = duration / frames
-    # Loop through every fill level from 0 to 20 cells.
-    for step in range(frames):
-        # Text for the filled part of the bar.
-        filled = "█" * step
-        # Text for the empty part of the bar.
-        empty = "░" * (width - step)
-        # Percentage shown at the right of the bar.
-        percent = int(step / width * 100)
-        # Rewrite the current line with the updated bar and percentage.
-        sys.stdout.write("\r\033[2K" + MUTED + f"{prefix} {label}" + RESET + " " + color + "[" + filled + RESET + MUTED + empty + RESET + color + f"] {percent:3d}%" + RESET)
-        # Push the frame to the terminal immediately.
-        sys.stdout.flush()
-        # Wait before drawing the next frame.
-        time.sleep(delay)
-    # Move the cursor to the next line once the bar is complete.
-    print()
-
 # Print the menu lines one by one with a small delay for a smooth reveal.
 def animate_menu(lines):
     # Loop through every menu line.
@@ -606,7 +576,7 @@ def animate_menu(lines):
             # Short delay to give the menu a smooth typing feel.
             time.sleep(0.045)
 
-# Play the full startup animation: boot bars, banner reveal and light sweep.
+# Play the startup animation: banner reveal and light sweep.
 def play_intro():
     # Clear the screen before starting the boot sequence.
     clear_screen()
@@ -622,10 +592,6 @@ def play_intro():
     print(MUTED + "[boot] initializing Amon-Eye core..." + RESET, flush=True)
     # Wait briefly so the boot line can be read.
     time.sleep(0.25)
-    # Animate the first progress bar (browser tools).
-    animate_bar("loading browser tools", TEAL, 0.55)
-    # Animate the second progress bar (local server engine).
-    animate_bar("arming local server ", RED, 0.45)
     # Leave an empty line before the banner.
     print()
     # Reveal the banner one line at a time.
@@ -729,44 +695,171 @@ def is_lan_exposed():
     # Wildcard addresses (IPv4 0.0.0.0 or IPv6 ::) listen on every network interface.
     return BIND_HOST in ("0.0.0.0", "::")
 
-# Find the machine's LAN IPv4 addresses for display in the terminal (best effort).
+# Find the machine's LAN IPv4 addresses, skipping loopback and virtual interfaces.
 def get_lan_ips():
-    # Store every discovered LAN IPv4 address in discovery order.
-    ips = []
-    # Ask the operating system which local address reaches the outside world.
+    # Store discovered addresses as (interface name, IPv4 address) pairs.
+    found = []
+    # Prefixes of virtual bridges, containers and VPN interfaces that phones cannot reach.
+    virtual_prefixes = ("vmnet", "virbr", "vboxnet", "docker", "br-", "veth", "tun", "tap", "wg", "zt", "tailscale")
+    # Linux exposes each interface address through a simple ioctl call.
     try:
-        # Open a UDP socket; connecting a UDP socket only selects a route, no packet is sent.
+        # Import fcntl for ioctl and struct to pack the interface name.
+        import fcntl
+        # Import struct to build the ioctl request buffer.
+        import struct
+        # Create a throwaway UDP socket used only for ioctl queries.
         probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         # Close the probe socket automatically when the block ends.
         with probe:
-            # Select the default route (this does not send any traffic).
-            probe.connect(("8.8.8.8", 80))
-            # Read the local address chosen by the OS for that route.
-            candidate = probe.getsockname()[0]
-        # Keep the address only when it is a real, non-loopback IPv4 address.
-        if candidate and not candidate.startswith("127."):
-            # Store the main LAN address first.
-            ips.append(candidate)
-    # Ignore errors when the machine has no usable network interface.
-    except OSError:
-        # Continue with the hostname lookup below.
+            # Loop over every interface index and name known to the system.
+            for _, name in socket.if_nameindex():
+                # Skip loopback and common virtual interfaces.
+                if name == "lo" or name.startswith(virtual_prefixes):
+                    # Ignore this interface.
+                    continue
+                # Ask the kernel for the IPv4 address bound to this interface.
+                try:
+                    # Pack the interface name into the 256-byte request buffer.
+                    request = struct.pack("256s", name.encode("utf-8")[:15])
+                    # Run SIOCGIFADDR (0x8915) and read the raw sockaddr_in answer.
+                    answer = fcntl.ioctl(probe.fileno(), 0x8915, request)
+                    # Extract the 4-byte IPv4 address that starts at offset 20.
+                    ip = socket.inet_ntoa(answer[20:24])
+                # Ignore interfaces that have no IPv4 address.
+                except OSError:
+                    # Continue with the next interface.
+                    continue
+                # Keep unique, non-loopback addresses only.
+                if not ip.startswith("127.") and ip not in [addr for _, addr in found]:
+                    # Store the interface name and its address.
+                    found.append((name, ip))
+    # On non-Linux systems (or if ioctl is unavailable) fall back to the routing probe below.
+    except (ImportError, AttributeError, OSError):
+        # Continue with the fallback methods.
         pass
-    # Also resolve the hostname to catch machines with several interfaces.
+    # When ioctl found nothing, ask the OS which address reaches the outside world.
+    if not found:
+        # Try the UDP routing probe (no packet is sent).
+        try:
+            # Open a UDP socket used only to select a route.
+            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            # Close the probe socket automatically.
+            with probe:
+                # Select the default route.
+                probe.connect(("8.8.8.8", 80))
+                # Read the local address chosen by the OS for that route.
+                candidate = probe.getsockname()[0]
+            # Keep the address only when it is a real, non-loopback IPv4 address.
+            if candidate and not candidate.startswith("127."):
+                # Store the main LAN address.
+                found.append(("", candidate))
+        # Ignore errors when the machine has no usable network interface.
+        except OSError:
+            # Continue with the hostname lookup.
+            pass
+    # Fall back to the hostname resolver when still no address was found.
+    if not found:
+        # Try to resolve the local hostname to every IPv4 address.
+        try:
+            # Loop over every IPv4 address returned for the local hostname.
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                # Extract the address string from the getaddrinfo result.
+                ip = info[4][0]
+                # Keep unique, non-loopback addresses only.
+                if not ip.startswith("127.") and ip not in [addr for _, addr in found]:
+                    # Store the extra address.
+                    found.append(("", ip))
+        # Ignore resolver errors and keep whatever was found before.
+        except OSError:
+            # The list may be empty when no LAN interface is available.
+            pass
+    # Put the default-route address first so the main Wi-Fi or USB link is shown first.
     try:
-        # Loop over every IPv4 address returned for the local hostname.
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            # Extract the address string from the getaddrinfo result.
-            ip = info[4][0]
-            # Keep unique, non-loopback addresses only.
-            if ip not in ips and not ip.startswith("127."):
-                # Store the extra address.
-                ips.append(ip)
-    # Ignore resolver errors and keep whatever was found before.
+        # Open a UDP socket used only to find the default-route address.
+        route_probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # Close the socket automatically.
+        with route_probe:
+            # Select the default route.
+            route_probe.connect(("8.8.8.8", 80))
+            # Read the local address chosen by the OS.
+            primary = route_probe.getsockname()[0]
+        # Sort the pairs so the primary address comes first (stable for the others).
+        found.sort(key=lambda pair: pair[1] != primary)
+    # Ignore errors when there is no route at all.
     except OSError:
-        # The list may be empty when no LAN interface is available.
+        # Keep the current discovery order.
         pass
-    # Return the discovered LAN addresses (possibly an empty list).
-    return ips
+    # Return only the IPv4 address strings (possibly an empty list).
+    return [ip for _, ip in found]
+
+# Best-effort check: return True when ufw is enabled and has no rule allowing this TCP port.
+def ufw_port_looks_blocked(port):
+    # Read the ufw configuration to know whether the firewall is enabled.
+    try:
+        # Open the main ufw configuration file.
+        with open("/etc/ufw/ufw.conf", "r", encoding="utf-8", errors="replace") as handle:
+            # Load the configuration text.
+            config = handle.read()
+    # Stop quietly when ufw is not installed.
+    except OSError:
+        # No ufw on this machine: nothing looks blocked.
+        return False
+    # Leave the check alone when the firewall is disabled.
+    if 'ENABLED="yes"' not in config and "ENABLED=yes" not in config:
+        # Disabled ufw does not block anything.
+        return False
+    # Combine the IPv4 and IPv6 user rule files (IPv6 is optional).
+    try:
+        # Start with an empty rule text.
+        rules = ""
+        # Read each rule file that exists.
+        for path in ("/etc/ufw/user.rules", "/etc/ufw/user6.rules"):
+            # Skip rule files that cannot be read.
+            try:
+                # Open the current rule file.
+                with open(path, "r", encoding="utf-8", errors="replace") as handle:
+                    # Append its content to the combined rules text.
+                    rules += handle.read() + "\n"
+            # Ignore a missing or unreadable rule file.
+            except OSError:
+                # Continue with the next rule file.
+                continue
+        # Parse every "### tuple ###" rule line produced by ufw.
+        for line in rules.splitlines():
+            # Ignore lines that are not ufw rule tuples.
+            if not line.startswith("### tuple ###"):
+                # Skip this non-rule line.
+                continue
+            # Split the rule into fields: action, protocol, dport, dst, sport, src, direction.
+            fields = line[len("### tuple ###"):].strip().split()
+            # Keep only incoming rules that allow or limit traffic.
+            if len(fields) < 7 or fields[6] != "in" or fields[0] not in ("allow", "limit"):
+                # Skip rules that cannot open this port.
+                continue
+            # Keep only rules that apply to every source address.
+            if fields[1] not in ("tcp", "any") or fields[5] not in ("0.0.0.0/0", "any", "::/0"):
+                # Skip UDP rules and rules limited to one source network.
+                continue
+            # Ports can be a single number or a start:end range.
+            low, _, high = fields[2].partition(":")
+            # Convert both bounds to numbers.
+            try:
+                # Parse the start and end port.
+                start, end = int(low), int(high or low)
+            # Ignore non-numeric port entries (application names, etc.).
+            except ValueError:
+                # Continue with the next rule.
+                continue
+            # A matching range means ufw already allows this port.
+            if start <= port <= end:
+                # The port is open: not blocked.
+                return False
+        # ufw is enabled but no rule allows this port.
+        return True
+    # Stop quietly when the rule files cannot be read.
+    except OSError:
+        # Do not raise a false alarm.
+        return False
 
 # Play the launch animation before starting the Flask server.
 def ignite_server():
@@ -776,8 +869,6 @@ def ignite_server():
     print_header()
     # Print the launch title in bold teal.
     print(TEAL + BOLD + "\n  [>] Igniting Amon-Eye server core..." + RESET)
-    # Animate a progress bar for the Flask engine startup.
-    animate_bar("starting Flask engine", RED, 0.65, "[core]")
     # Print the active template so the user knows which page is served.
     print(MUTED + f"  [page] template: {ACTIVE_TEMPLATE}" + RESET)
     # Print the selected capture mode in light text.
@@ -800,6 +891,10 @@ def ignite_server():
             print(AMBER + "  [!] No LAN address detected - connect this machine to Wi-Fi or Ethernet to reach it from other devices." + RESET)
         # Warn that binding 0.0.0.0 exposes the unauthenticated page to the whole network.
         print(AMBER + "  [!] LAN exposure is on: anyone on your network can open this page and /live (no login)." + RESET)
+        # Warn when the ufw firewall seems to block the port from other devices.
+        if ufw_port_looks_blocked(PORT):
+            # Give the exact command to run (it needs administrator rights).
+            print(AMBER + f"  [!] Firewall (ufw) seems to block TCP {PORT}: run 'sudo ufw allow {PORT}/tcp' so other devices can connect." + RESET)
     # Otherwise tell the user the server stays reachable from this machine only.
     else:
         # Explain that local-only mode cannot be reached from other devices.
@@ -819,7 +914,7 @@ def ignite_server():
         # Explain that the camera page must stay open on the device being watched.
         print(MUTED + "  Keep the camera page open on the device, then open /live in another tab or share the /live link." + RESET)
     # Explain how to reach the camera page from a phone or from the Internet.
-    print(MUTED + f"  [tip] Phone camera needs HTTPS: run 'cloudflared tunnel --url http://127.0.0.1:{PORT}' (or 'ssh -R 80:localhost:{PORT} serveo.net')" + RESET)
+    print(MUTED + f"  [tip] Phone camera needs HTTPS: run 'cloudflared tunnel --url http://127.0.0.1:{PORT} --protocol http2' (or 'ssh -R 80:localhost:{PORT} serveo.net')" + RESET)
     # Finish the tunnel tip with what URL to share.
     print(MUTED + "        then open the generated https://... URL on the phone (viewers open the same URL + /live)." + RESET)
     # Tell the user how to stop the server and come back to the menu.
