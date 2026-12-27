@@ -56,8 +56,9 @@ Amon-Eye is a small, self-contained lab for learning how browser camera access w
   with menu `[7]`;
 - a **camera page** that requests camera access with `getUserMedia` and sends frames
   according to the active mode;
-- an **optional self-signed HTTPS mode** (menu `[8]`, generated with `openssl`) so the
-  camera prompt also appears on another device such as a victim PC or phone on the LAN;
+- **HTTPS on by default** with a self-signed certificate (generated with `openssl`, toggle
+  with menu `[8]`), so the camera prompt also appears on another device such as a victim
+  PC or phone on the LAN;
 - a **live viewer** page (`/live`) that displays the camera feed in near real time.
 
 Captures stay on your machine: they are written to the local `captures/` folder (or kept in
@@ -82,8 +83,10 @@ by learners.
 - **LAN and tunnel friendly**: binds `0.0.0.0` by default, prints the LAN links to use on
   other devices, and works behind Cloudflare Tunnel / Serveo / ngrok (see
   [Network access](#network-access-lan-and-internet)).
-- **Optional HTTPS** (`[8]`): generates a self-signed certificate covering `localhost` and
-  the detected LAN IPs, serves the app over `https://`, and warns when `ufw` blocks the port.
+- **HTTPS enabled by default** (`[8]` toggles it off): generates a self-signed certificate
+  covering `localhost` and the detected LAN IPs, serves the app over `https://` so camera
+  prompts work on victim PCs and phones, and warns when `ufw` blocks the port. Falls back to
+  plain HTTP with a clear message if `openssl` is missing.
 - **Visible camera errors**: when the camera cannot start (for example on a plain HTTP LAN
   page), an on-page notice explains why instead of failing silently.
 - **Live viewer** with a pulsing `LIVE` badge, placeholder, fullscreen and automatic
@@ -178,11 +181,12 @@ A few implementation notes:
   supports them too).
 - Node.js is only needed to run the optional JavaScript syntax check.
 
-> `getUserMedia` requires a secure context. `http://127.0.0.1`, `http://localhost` and any
-> `https://` page are accepted by browsers; a plain HTTP LAN IP (`http://192.168.x.x` or
-> `http://10.x.x.x`) is **not**, so no camera prompt ever appears there. Enable HTTPS with
-> menu `[8]` and open `https://<LAN-IP>:<PORT>/` (accept the self-signed certificate warning
-> once), or use an HTTPS tunnel. `openssl` must be installed for the `[8]` option.
+> `getUserMedia` requires a secure context. `https://` pages are accepted by browsers
+> (including the built-in self-signed HTTPS once the warning is accepted); a plain HTTP LAN
+> IP (`http://192.168.x.x` or `http://10.x.x.x`) is **not**, so no camera prompt ever appears
+> there. Amon-Eye now serves HTTPS by default: open the printed `https://…` link and accept
+> the self-signed certificate warning once. `openssl` is needed to generate the certificate;
+> if it is missing, Amon-Eye falls back to HTTP and only `http://127.0.0.1` can prompt.
 
 ## Installation
 
@@ -210,14 +214,14 @@ python3 Amon-Eye.py
 The terminal displays the animated banner and the main menu:
 
 ```text
-[1] Start server (http://127.0.0.1:3333 - LAN on)
+[1] Start server (https://127.0.0.1:3333 - LAN on)
 [2] List captures
 [3] Change port (current: 3333)
 [4] Change capture directory (current: captures)
-[5] Change template (current: Merry Christmas)
+[5] Change template (current: Default - Hacking Environment)
 [6] Import template (your own index.html)
 [7] Change bind address (current: 0.0.0.0 - LAN)
-[8] Toggle HTTPS (current: off - self-signed, needed for camera on other devices)
+[8] Toggle HTTPS (current: on - self-signed, needed for camera on other devices)
 [a] About
 [0] Exit
 ```
@@ -233,7 +237,7 @@ The terminal displays the animated banner and the main menu:
 | `5` | Apply one of the built-in templates to `templates/index.html`. |
 | `6` | Import your own `.html` file as the camera page. The ethical disclaimer and the camera harness are added automatically if missing. |
 | `7` | Change the bind address: `0.0.0.0` (LAN, default) or `127.0.0.1` (this machine only). |
-| `8` | Toggle the self-signed HTTPS server (off by default). When enabling, a fresh certificate covering `localhost` and the LAN IPs is generated in `certs/` with `openssl`. |
+| `8` | Toggle the self-signed HTTPS server (on by default). HTTPS generates a fresh certificate covering `localhost` and the LAN IPs in `certs/` with `openssl`; disabling it switches to plain HTTP (local-only camera prompts). |
 | `a` | Show the About section and social links. |
 | `0` | Exit. |
 
@@ -244,13 +248,15 @@ The terminal displays the animated banner and the main menu:
    - `1` — Image capture
    - `2` — Video recording
    - `3` — Live stream
-3. Open `http://127.0.0.1:3333/` in your browser and allow camera access. On a phone or
-   another device (for example a victim PC on the LAN), enable HTTPS with `[8]` first, then
-   open the printed `https://<LAN-IP>:3333/` link and accept the certificate warning once —
-   never `127.0.0.1`, which always means *that device itself*. See
+3. Open the printed HTTPS link (`https://127.0.0.1:3333/` on the server machine, or
+   `https://<LAN-IP>:3333/` on a phone or victim PC) and allow camera access. The browser
+   warns about the self-signed certificate once: click **Advanced → Proceed** (Chrome,
+   Chromium, Brave, Edge) or **Accept the Risk and Continue** (Firefox). Never use
+   `127.0.0.1` on another device — it always means *that device itself*. See
    [Camera prompt on another device](#camera-prompt-on-another-device-victim-pc-phone).
-4. For the live mode, also open `http://127.0.0.1:3333/live` in another tab (or share
-   `http://<LAN-IP>:3333/live` on the same Wi-Fi, or the tunnel URL + `/live`). Keep the
+   If you disabled HTTPS with `[8]`, use `http://127.0.0.1:3333/` on this machine only.
+4. For the live mode, also open `https://127.0.0.1:3333/live` in another tab (or share
+   `https://<LAN-IP>:3333/live` on the same Wi-Fi, or the tunnel URL + `/live`). Keep the
    camera page open on the device being filmed.
 5. Press `Ctrl+C` in the terminal to stop the server.
 
@@ -294,14 +300,15 @@ template can use the same `camera.js`; no extra front-end code is needed.
 ## Live stream guide
 
 1. Start the server in **Live stream** mode (`1` → `3`).
-2. Open `http://127.0.0.1:3333/` on the device whose camera should be streamed and allow
-   access. This page is the source.
-3. Open `http://127.0.0.1:3333/live` in another tab or on another device. This page is the
-   viewer.
+2. Open the printed local HTTPS link (`https://127.0.0.1:3333/` or `https://<LAN-IP>:3333/`)
+   on the device whose camera should be streamed, accept the certificate warning once and
+   allow access. This page is the source.
+3. Open `https://127.0.0.1:3333/live` in another tab or on another device (`https://<LAN-IP>:3333/live`).
+   This page is the viewer.
 4. To share the viewer over the Internet, expose the local server with a tunnel (see
    [Network access](#network-access-lan-and-internet)) and open `https://<your-tunnel>/live`.
    The camera page on `/` must stay open on the device being filmed. On the same Wi-Fi, open
-   `http://<LAN-IP>:3333/live` instead (one of the LAN links printed at startup).
+   the printed LAN `/live` link instead (shown at startup).
 
 > [!NOTE]
 > Live frames are kept in memory and are not recorded. The viewer reconnects automatically
@@ -328,8 +335,9 @@ By default Amon-Eye binds to `0.0.0.0`, which listens on **every network interfa
 machine: loopback, Wi-Fi/Ethernet and VPN. The startup screen prints the links to use:
 
 ```text
-[ok] Amon-Eye online  -> http://127.0.0.1:3333/
-[ok] LAN (same Wi-Fi) -> http://192.168.1.20:3333/
+[ok] Amon-Eye online  -> https://127.0.0.1:3333/
+[ok] HTTPS on (self-signed): on each device click Advanced -> Proceed once, then the camera prompt appears.
+[ok] LAN (same Wi-Fi) -> https://192.168.1.20:3333/
 [!] LAN exposure is on: anyone on your network can open this page and /live (no login).
 ```
 
@@ -340,14 +348,16 @@ victim that opens the page. A page opened over plain HTTP on another machine is 
 secure context, so the browser hides `getUserMedia` and **no camera prompt appears**. The
 page now shows a red notice at the bottom explaining this. Two ways to get the real prompt:
 
-**Option A — built-in HTTPS (local, no Internet):**
+**Option A — built-in HTTPS (default, local, no Internet):**
 
 1. Install `openssl` on the machine running Amon-Eye (usually already present on Kali:
    `sudo apt install openssl`).
-2. In the Amon-Eye menu, press `[8]` to enable HTTPS. A self-signed certificate valid for
-   `localhost`, `127.0.0.1` and every detected LAN IP is generated in `certs/`.
+2. HTTPS is **already on by default** (`[8]` shows `current: on`). A fresh self-signed
+   certificate valid for `localhost`, `127.0.0.1` and every detected LAN IP is generated in
+   `certs/` each time the server starts. If you previously turned it off, press `[8]` to
+   enable it again.
 3. Make sure `[7]` is on `0.0.0.0 - LAN`, then start the server with `[1]`. The printed
-   links now start with `https://`.
+   links start with `https://`.
 4. On the victim PC, open the printed **LAN** link, for example
    `https://192.168.1.20:3333/` (or `https://10.225.10.1:3333/` on a phone hotspot).
 5. The browser warns about the self-signed certificate: click **Advanced → Proceed** (Chrome
@@ -367,8 +377,11 @@ page now shows a red notice at the bottom explaining this. Two ways to get the r
 
 **Option B — HTTPS tunnel (valid certificate):**
 
-Run `cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2` on the machine running
-Amon-Eye, then open the generated `https://….trycloudflare.com/` URL on the victim device.
+Because Amon-Eye serves HTTPS by default, run
+`cloudflared tunnel --url https://127.0.0.1:3333 --protocol http2 --no-tls-verify` on the
+machine running Amon-Eye, then open the generated `https://….trycloudflare.com/` URL on the
+victim device. If you disabled HTTPS with `[8]`, drop `https://` and `--no-tls-verify`:
+`cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2`.
 See [From the Internet with a tunnel](#from-the-internet-with-a-tunnel).
 
 **Option C — Chrome flag (plain HTTP, test only):**
@@ -379,9 +392,10 @@ relaunch the browser. Then the HTTP link can prompt for the camera too.
 
 ### From another device on the same LAN
 
-- Open the **LAN link** printed at startup, e.g. `http://192.168.1.20:3333/` (or `/live`).
-  `http://127.0.0.1:3333` only works on the machine running the server — on a phone it
-  points to the phone itself.
+- Open the printed **LAN link**, e.g. `https://192.168.1.20:3333/` (or `/live`) and accept
+  the certificate warning once. `127.0.0.1:3333` only works on the machine running the
+  server — on a phone it points to the phone itself. If HTTPS is off (`[8]`), the links are
+  plain `http://` and no camera prompt can appear on another device.
 - Amon-Eye only lists real network interfaces (loopback, VMware, libvirt, Docker and VPN
   bridges are skipped). When the computer uses a phone hotspot, the printed LAN address is
   the computer's address on that hotspot (e.g. `10.225.10.1`), not the phone's address.
@@ -406,10 +420,9 @@ relaunch the browser. Then the HTTP link can prompt for the camera too.
 - Check that both devices are on the same network or hotspot, and that the hotspot does not
   enable client isolation.
 - **Phone camera:** a plain HTTP LAN page is not a secure context, so mobile browsers block
-  `getUserMedia` there (the page shows *"Camera needs a secure page — use http://127.0.0.1
-  on this PC or the HTTPS tunnel link on a phone"*). A phone can *watch* `/live` over the
-  LAN once the firewall allows the port, but to *use its camera* on `/` it must open the
-  page through HTTPS (next section).
+  `getUserMedia` there. Keep HTTPS on (the default) and open the printed `https://` LAN link,
+  or use an HTTPS tunnel. A phone can *watch* `/live` over plain HTTP once the firewall
+  allows the port, but to *use its camera* on `/` it must open the page through HTTPS.
 
 ### From the Internet with a tunnel
 
@@ -417,7 +430,8 @@ Start Amon-Eye (`[1]`), then in a second terminal point a tunnel at the local po
 
 ```bash
 # Cloudflare Tunnel (no account for a quick tunnel)
-cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2
+# Amon-Eye serves HTTPS by default, so cloudflared must skip the self-signed check.
+cloudflared tunnel --url https://127.0.0.1:3333 --protocol http2 --no-tls-verify
 
 # Serveo (SSH only)
 ssh -R 80:localhost:3333 serveo.net
@@ -425,6 +439,9 @@ ssh -R 80:localhost:3333 serveo.net
 # ngrok (account required)
 ngrok http 3333
 ```
+
+> If you disabled HTTPS with `[8]`, target the plain HTTP server instead:
+> `cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2`.
 
 > [!TIP]
 > `--protocol http2` makes Cloudflare Tunnel use TCP instead of QUIC/UDP, which is handy on
@@ -435,8 +452,9 @@ Use the public `https://…` URL printed by the tunnel:
 
 - camera page: `https://<tunnel-url>/` (works on phones because the tunnel provides HTTPS);
 - live viewer: `https://<tunnel-url>/live`;
-- keep `http://127.0.0.1:3333` as the tunnel target; the tunnel itself makes the server
-  reachable from outside, so the default `0.0.0.0` binding is fine for tunnels too.
+- keep `https://127.0.0.1:3333` (`--no-tls-verify`) as the tunnel target while HTTPS is on;
+  the tunnel itself provides a publicly trusted certificate. The default `0.0.0.0` binding is
+  fine for tunnels too; `127.0.0.1` also works for local tunnels.
 
 Troubleshooting:
 
@@ -450,8 +468,9 @@ Troubleshooting:
 - Cloudflare Tunnel does not need a firewall rule for the Amon-Eye port: the tunnel process
   connects to `127.0.0.1` from the same machine, and ufw allows outgoing connections.
 - If everything works locally but remote pages time out, make sure the tunnel runs on the
-  same machine and targets `http://127.0.0.1:<PORT>`. A tunnel in Docker or on another
-  machine needs the default `0.0.0.0` binding (`[7]`) to reach Amon-Eye.
+  same machine and targets the right scheme (`https://` with `--no-tls-verify` while HTTPS
+  is on, `http://` if you disabled `[8]`). A tunnel in Docker or on another machine needs the
+  default `0.0.0.0` binding (`[7]`) to reach Amon-Eye.
 - A tunnel is a public URL with **no authentication**: anyone with the link can open `/`,
   `/live` and send frames. Share it only with people who consented, stop the tunnel when
   done, and prefer `[7]` → `127.0.0.1` for solo local sessions.
@@ -463,7 +482,7 @@ Troubleshooting:
 | Server mode | `MODE` in `Amon-Eye.py` | `"images"` |
 | Port | `PORT` in `Amon-Eye.py` (or menu `[3]`) | `3333` |
 | Bind address | `BIND_HOST` in `Amon-Eye.py` (or menu `[7]`) | `0.0.0.0` (LAN) |
-| HTTPS (self-signed) | `HTTPS_ENABLED` in `Amon-Eye.py` (or menu `[8]`) | `False` |
+| HTTPS (self-signed) | `HTTPS_ENABLED` in `Amon-Eye.py` (or menu `[8]`) | `True` |
 | Certificate files | `CERT_DIR`, `CERT_FILE`, `KEY_FILE` in `Amon-Eye.py` | `certs/cert.pem`, `certs/key.pem` |
 | Capture folder | `CAPTURE_DIR` in `Amon-Eye.py` (or menu `[4]`) | `captures` |
 | Social links | `YOUTUBE_URL`, `WHATSAPP_URL`, `DISCORD_URL` in `Amon-Eye.py` | — |

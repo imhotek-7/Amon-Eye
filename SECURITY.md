@@ -31,12 +31,15 @@ The following are known and intentional for a local lab tool:
 - **No web authentication.** Anyone who can reach the server can open `/`, `/live`, post
   frames or control video recording. With the default `0.0.0.0` binding, that includes
   every device on the same LAN; use `[7]` → `127.0.0.1` when you do not need LAN access.
-- **No HTTPS by default.** Browsers only allow camera capture (`getUserMedia`) on secure
-  origins, so another device (victim PC or phone) must open the page over HTTPS. Menu `[8]`
-  enables an optional self-signed HTTPS server (`certs/cert.pem`, `certs/key.pem`); the
-  browser shows a certificate warning once per device. The self-signed certificate is for
-  local labs only (private key kept in Git-ignored `certs/key.pem`, mode `600`). A tunnel
-  (Cloudflare Tunnel, Serveo, ngrok) provides a publicly trusted certificate instead.
+- **Self-signed HTTPS by default.** Browsers only allow camera capture (`getUserMedia`) on
+  secure origins, so Amon-Eye serves HTTPS by default with a self-signed certificate
+  (`certs/cert.pem`, `certs/key.pem`) and the browser shows a certificate warning once per
+  device (Advanced → Proceed). Menu `[8]` switches back to plain HTTP. The self-signed
+  certificate is for local labs only (private key kept in Git-ignored `certs/key.pem`, mode
+  `600`) and does not prove the server's identity to third parties. A tunnel (Cloudflare
+  Tunnel, Serveo, ngrok) provides a publicly trusted certificate instead. If `openssl` is
+  missing, Amon-Eye falls back to plain HTTP and warns that camera prompts will only work on
+  `127.0.0.1`.
 - **No request size limit.** Large uploads are accepted by Flask defaults.
 - **Live stream in memory only.** Frames are not written to disk in live mode.
 - **Approximate visitor data.** IP headers and the User-Agent are spoofable, and the

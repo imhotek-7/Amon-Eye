@@ -338,7 +338,7 @@ async function startCamera() {
 
     try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            throw new Error("Camera needs a secure page — open https://… on this device (enable HTTPS with [8] in the Amon-Eye menu), or http://127.0.0.1 on this PC");
+            throw new Error("Camera needs a secure page — open the printed https://… link (HTTPS is on by default; check [8] in the Amon-Eye menu), and accept the self-signed certificate warning once on this device");
         }
 
         // Ask the local server which mode is active before starting anything.
