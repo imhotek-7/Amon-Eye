@@ -1,1 +1,7 @@
+# Python dependencies (installed by pip).
 Flask>=3.0,<4.0
+
+# External system tools (required or recommended, not installable with pip):
+# - openssl: generates the default self-signed HTTPS certificate (preinstalled on Arch and Kali).
+# - cloudflared: public HTTPS tunnel, no account needed. NOT preinstalled on Kali; see README Installation.
+# - ngrok: optional public HTTPS tunnel alternative; requires a free account and authtoken.

@@ -81,7 +81,7 @@ by learners.
   of your own HTML page with automatic injection of the ethical disclaimer and camera
   harness.
 - **LAN and tunnel friendly**: binds `0.0.0.0` by default, prints the LAN links to use on
-  other devices, and works behind Cloudflare Tunnel / Serveo / ngrok (see
+  other devices, and works behind Cloudflare Tunnel / ngrok (see
   [Network access](#network-access-lan-and-internet)).
 - **HTTPS enabled by default** (`[8]` toggles it off): generates a self-signed certificate
   covering `localhost` and the detected LAN IPs, serves the app over `https://` so camera
@@ -179,6 +179,14 @@ A few implementation notes:
 - A webcam.
 - Linux or macOS is recommended (the terminal uses ANSI escape codes; Windows Terminal
   supports them too).
+- **`openssl`** (preinstalled on Arch and Kali) to generate the default self-signed HTTPS
+  certificate. Without it Amon-Eye warns and falls back to plain HTTP.
+- **`cloudflared`** for the recommended public HTTPS tunnel. **Kali does not ship it**, so
+  install it once (see [Installation](#installation)).
+- **`ngrok`** (optional tunnel alternative): needs a free account and an authtoken; see
+  [Installation](#installation).
+- **Serveo is not recommended**: the free SSH relay is frequently down or blocked; use
+  `cloudflared` (no account) or `ngrok`.
 - Node.js is only needed to run the optional JavaScript syntax check.
 
 > `getUserMedia` requires a secure context. `https://` pages are accepted by browsers
@@ -202,8 +210,46 @@ pip install -r requirements.txt
 Or install Flask globally with your system package manager. On Arch Linux:
 
 ```bash
-sudo pacman -S python-flask
+sudo pacman -S python-flask cloudflared
 ```
+
+### External tools: HTTPS certificate and public tunnel
+
+`openssl` generates the default self-signed HTTPS certificate. `cloudflared` provides the
+public HTTPS tunnel **and is not installed by default on Kali**, so install it once:
+
+```bash
+# Arch Linux: Flask, OpenSSL certificate tool and cloudflared
+sudo pacman -S python-flask openssl cloudflared
+
+# Kali / Debian: OpenSSL certificate tool
+sudo apt update && sudo apt install -y openssl
+
+# Kali / Debian: cloudflared from Cloudflare's official .deb release
+curl -L -o /tmp/cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+sudo dpkg -i /tmp/cloudflared.deb
+cloudflared --version
+```
+
+On Kali, Cloudflare's apt repository also works (see the
+[official download page](https://github.com/cloudflare/cloudflared#installing-cloudflared)):
+`https://pkg.cloudflare.com/`. Verify the installation with `cloudflared --version`.
+
+`ngrok` is an optional alternative tunnel, but it requires a free ngrok account and an
+authtoken (copy your token from <https://dashboard.ngrok.com/get-started/setup/linux>):
+
+```bash
+# Kali / Debian x86_64: install the ngrok v3 agent
+curl -L -o /tmp/ngrok.tgz https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz
+sudo tar -xzf /tmp/ngrok.tgz -C /usr/local/bin ngrok
+sudo chmod +x /usr/local/bin/ngrok
+ngrok config add-authtoken <YOUR_NGROK_AUTHTOKEN>
+ngrok --version
+```
+
+The startup tip automatically detects which tunnel client is installed: it shows the
+`cloudflared` command when `cloudflared` is available, the `ngrok` command when only `ngrok`
+is installed, and an install hint when neither is present.
 
 ## Usage
 
@@ -377,11 +423,13 @@ page now shows a red notice at the bottom explaining this. Two ways to get the r
 
 **Option B — HTTPS tunnel (valid certificate):**
 
-Because Amon-Eye serves HTTPS by default, run
+Install `cloudflared` first if needed (Kali does not include it — see
+[Installation](#installation)), then run
 `cloudflared tunnel --url https://127.0.0.1:3333 --protocol http2 --no-tls-verify` on the
 machine running Amon-Eye, then open the generated `https://….trycloudflare.com/` URL on the
 victim device. If you disabled HTTPS with `[8]`, drop `https://` and `--no-tls-verify`:
-`cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2`.
+`cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2`. `ngrok http
+https://127.0.0.1:3333` works too once your authtoken is configured.
 See [From the Internet with a tunnel](#from-the-internet-with-a-tunnel).
 
 **Option C — Chrome flag (plain HTTP, test only):**
@@ -429,19 +477,22 @@ relaunch the browser. Then the HTTP link can prompt for the camera too.
 Start Amon-Eye (`[1]`), then in a second terminal point a tunnel at the local port:
 
 ```bash
-# Cloudflare Tunnel (no account for a quick tunnel)
+# Cloudflare Tunnel (no account for a quick tunnel; install cloudflared first on Kali)
 # Amon-Eye serves HTTPS by default, so cloudflared must skip the self-signed check.
 cloudflared tunnel --url https://127.0.0.1:3333 --protocol http2 --no-tls-verify
 
-# Serveo (SSH only)
-ssh -R 80:localhost:3333 serveo.net
-
-# ngrok (account required)
-ngrok http 3333
+# ngrok (free account + authtoken required: ngrok config add-authtoken <TOKEN>)
+ngrok http https://127.0.0.1:3333
 ```
 
-> If you disabled HTTPS with `[8]`, target the plain HTTP server instead:
-> `cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2`.
+> Kali does not ship `cloudflared` by default; see [Installation](#installation) for the
+> one-time install. If you disabled HTTPS with `[8]` (or Amon-Eye fell back to HTTP because
+> `openssl` is missing), target the plain HTTP server instead:
+> `cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2` or
+> `ngrok http 127.0.0.1:3333`.
+>
+> Serveo is no longer recommended: its free SSH relay often fails or is blocked by networks.
+> Prefer `cloudflared` (no account) or `ngrok`.
 
 > [!TIP]
 > `--protocol http2` makes Cloudflare Tunnel use TCP instead of QUIC/UDP, which is handy on
@@ -468,9 +519,12 @@ Troubleshooting:
 - Cloudflare Tunnel does not need a firewall rule for the Amon-Eye port: the tunnel process
   connects to `127.0.0.1` from the same machine, and ufw allows outgoing connections.
 - If everything works locally but remote pages time out, make sure the tunnel runs on the
-  same machine and targets the right scheme (`https://` with `--no-tls-verify` while HTTPS
-  is on, `http://` if you disabled `[8]`). A tunnel in Docker or on another machine needs the
-  default `0.0.0.0` binding (`[7]`) to reach Amon-Eye.
+  same machine and targets the right scheme (`https://127.0.0.1:3333` with
+  `--no-tls-verify` for cloudflared while HTTPS is on, `http://127.0.0.1:3333` if you
+  disabled `[8]`). For ngrok, use `ngrok http https://127.0.0.1:3333` while HTTPS is on and
+  `ngrok http 127.0.0.1:3333` when it is off; add `--upstream-tls-verify=false` if ngrok
+  complains about the self-signed certificate. A tunnel in Docker or on another machine needs
+  the default `0.0.0.0` binding (`[7]`) to reach Amon-Eye.
 - A tunnel is a public URL with **no authentication**: anyone with the link can open `/`,
   `/live` and send frames. Share it only with people who consented, stop the tunnel when
   done, and prefer `[7]` → `127.0.0.1` for solo local sessions.

@@ -37,7 +37,7 @@ The following are known and intentional for a local lab tool:
   device (Advanced → Proceed). Menu `[8]` switches back to plain HTTP. The self-signed
   certificate is for local labs only (private key kept in Git-ignored `certs/key.pem`, mode
   `600`) and does not prove the server's identity to third parties. A tunnel (Cloudflare
-  Tunnel, Serveo, ngrok) provides a publicly trusted certificate instead. If `openssl` is
+  Tunnel, ngrok) provides a publicly trusted certificate instead. If `openssl` is
   missing, Amon-Eye falls back to plain HTTP and warns that camera prompts will only work on
   `127.0.0.1`.
 - **No request size limit.** Large uploads are accepted by Flask defaults.
