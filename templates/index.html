@@ -3,207 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Amon-Eye — Merry Christmas festive template. Educational camera lab, ethical use only.">
-    <meta name="theme-color" content="#06140d">
-    <title>Merry Christmas — Amon-Eye</title>
-    <style>
-        :root {
-            --bg-1: #04110b;
-            --bg-2: #0b2a1b;
-            --red: #ff4d5c;
-            --gold: #ffd166;
-            --teal: #2dd4bf;
-            --text: #f4f4f7;
-            --muted: #a9b8b1;
-            --line: rgba(255, 255, 255, .12);
-        }
-
-        * { box-sizing: border-box; }
-        html, body { margin: 0; min-height: 100%; }
-
-        body {
-            font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-            line-height: 1.6;
-            color: var(--text);
-            background:
-                radial-gradient(900px 500px at 50% -10%, rgba(255, 77, 92, .25), transparent 60%),
-                radial-gradient(700px 400px at 100% 100%, rgba(255, 209, 102, .10), transparent 60%),
-                linear-gradient(180deg, var(--bg-1), var(--bg-2));
-            min-height: 100vh;
-            overflow-x: hidden;
-            position: relative;
-        }
-
-        code {
-            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            font-size: .9em;
-            color: #ffd9a0;
-            background: rgba(255, 255, 255, .06);
-            padding: 2px 6px;
-            border-radius: 6px;
-        }
-
-        /* Falling snowflakes */
-        .snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
-        .snow span {
-            position: absolute;
-            top: -10%;
-            color: rgba(255, 255, 255, .75);
-            font-size: 18px;
-            animation: fall linear infinite;
-        }
-        @keyframes fall {
-            to { transform: translateY(115vh) rotate(360deg); }
-        }
-
-        .page {
-            position: relative;
-            z-index: 1;
-            width: min(900px, 100% - 32px);
-            margin: 0 auto;
-            padding: 26px 0 40px;
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-        }
-
-        /* Disclaimer: always first */
-        .disclaimer {
-            padding: 18px 20px;
-            border: 1px solid rgba(255, 77, 92, .55);
-            border-left: 5px solid var(--red);
-            border-radius: 14px;
-            background: linear-gradient(180deg, rgba(255, 77, 92, .16), rgba(255, 77, 92, .06));
-            backdrop-filter: blur(8px);
-            box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
-        }
-        .disclaimer p { margin: 0; color: #f6dfe0; font-size: .9rem; }
-        .disclaimer .disclaimer-title {
-            margin-bottom: 8px;
-            color: #fff;
-            font-weight: 800;
-            font-size: 1rem;
-        }
-        .disclaimer strong { color: #fff; }
-        .disclaimer .disclaimer-note {
-            margin-top: 10px;
-            color: var(--muted);
-            font-size: .82rem;
-        }
-
-        /* Hero */
-        .hero { text-align: center; padding: 18px 0 6px; }
-        .kicker {
-            margin: 0 0 10px;
-            color: var(--gold);
-            font-size: .76rem;
-            font-weight: 700;
-            letter-spacing: .16em;
-            text-transform: uppercase;
-        }
-        .hero h1 {
-            margin: 0;
-            font-size: clamp(2.5rem, 8vw, 4.8rem);
-            line-height: 1.02;
-            letter-spacing: -.03em;
-            background: linear-gradient(120deg, var(--gold), var(--red) 55%, #ff9aa2);
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-            animation: glow 3.5s ease-in-out infinite alternate;
-        }
-        @keyframes glow {
-            from { filter: drop-shadow(0 0 6px rgba(255, 77, 92, .25)); }
-            to { filter: drop-shadow(0 0 22px rgba(255, 209, 102, .35)); }
-        }
-        .lead {
-            max-width: 56ch;
-            margin: 16px auto 0;
-            color: var(--muted);
-            font-size: clamp(.96rem, 1.4vw, 1.08rem);
-        }
-        .hero-icons {
-            margin-top: 16px;
-            font-size: 1.8rem;
-            letter-spacing: .3em;
-            animation: float 4s ease-in-out infinite;
-        }
-        @keyframes float {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-6px); }
-        }
-
-        /* Card */
-        .card {
-            padding: clamp(22px, 4vw, 34px);
-            border: 1px solid var(--line);
-            border-radius: 20px;
-            background: linear-gradient(180deg, rgba(11, 42, 27, .72), rgba(4, 17, 11, .82));
-            backdrop-filter: blur(8px);
-            text-align: center;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
-        }
-        .card h2 { margin: 0 0 10px; font-size: clamp(1.3rem, 3vw, 1.8rem); }
-        .card p { margin: 8px auto 0; max-width: 58ch; color: var(--muted); font-size: .94rem; }
-        .signature {
-            margin-top: 20px !important;
-            color: var(--gold) !important;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            font-size: .8rem !important;
-            letter-spacing: .08em;
-        }
-
-        .footer {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: space-between;
-            gap: 10px;
-            padding-top: 14px;
-            border-top: 1px solid var(--line);
-            color: var(--muted);
-            font-size: .76rem;
-        }
-
-        /* Hidden video source for frame capture (kept rendered but invisible) */
-        .offscreen-video {
-            position: fixed;
-            left: -9999px;
-            top: 0;
-            width: 1px;
-            height: 1px;
-            opacity: 0;
-            pointer-events: none;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after {
-                animation-duration: .01ms !important;
-                animation-iteration-count: 1 !important;
-            }
-        }
-    </style>
+    <meta name="description" content="Amon-Eye — educational hacking environment: understand how a website requests camera access in the browser and how to protect yourself. Ethical use only.">
+    <meta name="theme-color" content="#0b0b0f">
+    <title>Amon-Eye — Hacking Environment (ethical lab)</title>
+    <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <div class="snow" aria-hidden="true">
-        <span style="left: 4%; animation-duration: 9s; animation-delay: -1s;">❄</span>
-        <span style="left: 12%; animation-duration: 12s; animation-delay: -4s;">❅</span>
-        <span style="left: 22%; animation-duration: 8s; animation-delay: -6s;">❄</span>
-        <span style="left: 31%; animation-duration: 13s; animation-delay: -2s;">❆</span>
-        <span style="left: 42%; animation-duration: 10s; animation-delay: -7s;">❄</span>
-        <span style="left: 53%; animation-duration: 14s; animation-delay: -3s;">❅</span>
-        <span style="left: 62%; animation-duration: 9s; animation-delay: -8s;">❄</span>
-        <span style="left: 71%; animation-duration: 11s; animation-delay: -5s;">❆</span>
-        <span style="left: 81%; animation-duration: 8s; animation-delay: -2s;">❄</span>
-        <span style="left: 90%; animation-duration: 12s; animation-delay: -6s;">❅</span>
-        <span style="left: 96%; animation-duration: 10s; animation-delay: -9s;">❄</span>
-    </div>
-
     <main class="page">
         <section class="disclaimer" role="note" aria-label="Ethical warning">
             <p class="disclaimer-title">⚠️ Disclaimer — ethical use only</p>
             <p>
-                This page is a <strong>festive template</strong> for the <strong>Amon-Eye</strong> educational
-                hacking lab. It shows how a website requests camera access through the browser (<code>getUserMedia</code>).
+                This page is an <strong>educational hacking environment</strong> (<strong>Amon-Eye</strong>).
+                It shows how a website requests camera access through the browser (<code>getUserMedia</code>).
                 Use it <strong>only on your own devices</strong> or with the explicit written permission
                 of the person concerned. No recording, broadcast or collection without consent.
                 Any malicious use is illegal.
@@ -219,20 +30,52 @@
         </section>
 
         <header class="hero">
-            <p class="kicker">Amon-Eye · festive template</p>
-            <h1>Merry Christmas!</h1>
-            <p class="lead">Wishing you a joyful holiday season filled with peace, warmth and good company.</p>
-            <div class="hero-icons" aria-hidden="true">🎄 ✨ 🎁</div>
+            <p class="kicker">Amon-Eye · demo showcase</p>
+            <h1>Hacking Environment</h1>
+            <p class="subtitle">
+                <strong>Amon-Eye — camera hack</strong>: understand how a web page accesses a device's
+                camera, and how to protect yourself.
+            </p>
+            <div class="chips" aria-label="Keywords">
+                <span>Camera hack</span>
+                <span>getUserMedia</span>
+                <span>Local lab · 127.0.0.1</span>
+            </div>
         </header>
 
-        <section class="card">
-            <h2>Season's Greetings</h2>
-            <p>May your days be bright and your nights be calm. Thank you for building, learning and staying curious.</p>
-            <p class="signature">Created by Imhotek7 | The Architect</p>
+        <section class="grid two-cols">
+            <article class="card">
+                <h2>What is it for?</h2>
+                <p class="muted">A lab to look closely at the mechanism and learn how to defend yourself:</p>
+                <ul class="bullet-list">
+                    <li><strong>Understand <code>getUserMedia</code></strong>: how the browser asks for the camera.</li>
+                    <li><strong>See the permission</strong>: Allow / Block is the real security barrier.</li>
+                    <li><strong>Recognize a trap</strong>: a page that asks for the camera for no reason should raise a flag.</li>
+                    <li><strong>Practice safely</strong>: only on your own devices, within an ethical framework.</li>
+                </ul>
+            </article>
+
+            <article class="card">
+                <h2>What this page does</h2>
+                <ul class="check-list">
+                    <li>Introduces the <strong>Amon-Eye</strong> hacking environment and its educational purpose.</li>
+                    <li>Requests camera access through the browser (<code>getUserMedia</code>).</li>
+                    <li>Captures one JPEG frame per second and sends it to this local Flask server.</li>
+                    <li>Saves each frame in the <code>captures/</code> folder on your machine.</li>
+                </ul>
+
+                <h2 class="second-title">What it does not do</h2>
+                <ul class="cross-list">
+                    <li>Does not send your images to any third-party server.</li>
+                    <li>Does not capture anything if you deny permission.</li>
+                    <li>Does not show or stream your video on the page.</li>
+                    <li>Does not use a fake login page or lure link.</li>
+                </ul>
+            </article>
         </section>
 
         <footer class="footer">
-            <span>Amon-Eye · Merry Christmas template</span>
+            <span>Amon-Eye · educational hacking environment</span>
             <span>Ethical use only — your devices or explicit consent.</span>
         </footer>
     </main>

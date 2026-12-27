@@ -12,6 +12,8 @@ import os
 import re
 # Import socket to detect the machine's LAN IP addresses for the startup links.
 import socket
+# Import subprocess to run openssl and create the optional self-signed HTTPS certificate.
+import subprocess
 # Import sys to detect a real terminal and write animation frames directly.
 import sys
 # Import threading to share the latest live frame safely between request threads.
@@ -82,6 +84,14 @@ DISCORD_URL = "https://discord.gg/xQjdqTBzGs"
 PORT = 3333
 # Bind address of the Flask server: 0.0.0.0 listens on the LAN, 127.0.0.1 stays local only.
 BIND_HOST = "0.0.0.0"
+# HTTPS is off by default: menu option [8] enables a self-signed HTTPS server (needed for camera prompts on other devices).
+HTTPS_ENABLED = False
+# Folder that stores the self-signed certificate and its private key (Git-ignored by *.pem).
+CERT_DIR = "certs"
+# Path of the self-signed certificate used when HTTPS is enabled.
+CERT_FILE = os.path.join(CERT_DIR, "cert.pem")
+# Path of the private key paired with the self-signed certificate.
+KEY_FILE = os.path.join(CERT_DIR, "key.pem")
 # Default folder where captured images are stored (can be changed from the menu).
 CAPTURE_DIR = "captures"
 # Create the captures folder if it does not exist yet (no error if it already exists).
@@ -657,8 +667,8 @@ def show_menu():
         TEXT + "[?] Choose an option:" + RESET,
         # Blank line after the question.
         "",
-        # Option 1: start the Flask server with the current port and bind address.
-        RED + "[1]" + RESET + " Start server " + MUTED + f"(http://127.0.0.1:{PORT} - " + ("LAN on" if is_lan_exposed() else "local only") + ")" + RESET,
+        # Option 1: start the Flask server with the current port, bind address and scheme.
+        RED + "[1]" + RESET + " Start server " + MUTED + f"({url_scheme()}://127.0.0.1:{PORT} - " + ("LAN on" if is_lan_exposed() else "local only") + ")" + RESET,
         # Option 2: list the captured images.
         RED + "[2]" + RESET + " List captures",
         # Option 3: change the server port.
@@ -671,6 +681,8 @@ def show_menu():
         RED + "[6]" + RESET + " Import template " + MUTED + "(your own index.html)" + RESET,
         # Option 7: switch between LAN access (0.0.0.0) and local-only access (127.0.0.1).
         RED + "[7]" + RESET + " Change bind address " + MUTED + f"(current: {BIND_HOST} - " + ("LAN" if is_lan_exposed() else "local only") + ")" + RESET,
+        # Option 8: turn the self-signed HTTPS server on or off.
+        RED + "[8]" + RESET + " Toggle HTTPS " + MUTED + f"(current: {'on' if HTTPS_ENABLED else 'off'} - self-signed, needed for camera on other devices)" + RESET,
         # Option a: display information about the tool.
         RED + "[a]" + RESET + " About",
         # Option 0: exit the program.
@@ -861,6 +873,102 @@ def ufw_port_looks_blocked(port):
         # Do not raise a false alarm.
         return False
 
+# Return the URL scheme that matches the current server setting ("https" or "http").
+def url_scheme():
+    # HTTPS is used only when the self-signed HTTPS option is enabled.
+    return "https" if HTTPS_ENABLED else "http"
+
+# Build the subjectAltName list for the self-signed certificate (localhost + LAN IPs).
+def build_cert_san():
+    # Start with localhost names and the loopback address.
+    entries = ["DNS:localhost", "IP:127.0.0.1"]
+    # Add every LAN IPv4 address so the certificate matches the links shown in the terminal.
+    for ip in get_lan_ips():
+        # Only add IP entries that are not already listed.
+        if "IP:" + ip not in entries:
+            # Append the LAN address.
+            entries.append("IP:" + ip)
+    # Read the machine hostname to add it as a DNS name when it looks valid.
+    hostname = socket.gethostname()
+    # Keep simple hostnames only (letters, digits, dots and dashes) and avoid duplicates.
+    if hostname and hostname not in ("localhost",) and "DNS:" + hostname not in entries and all(ch.isalnum() or ch in ".-" for ch in hostname):
+        # Add the hostname as a DNS entry.
+        entries.append("DNS:" + hostname)
+    # Return the comma-separated SAN list expected by openssl.
+    return ",".join(entries)
+
+# Generate a fresh self-signed certificate and private key with openssl.
+def ensure_certificate():
+    # Create the certificate folder when it does not exist yet.
+    try:
+        # Create the folder (no error when it already exists).
+        os.makedirs(CERT_DIR, exist_ok=True)
+    # Report a clean failure when the folder cannot be created.
+    except OSError as error:
+        # Explain why the certificate could not be prepared.
+        print(RED + f"Could not create {CERT_DIR}: {error}" + RESET)
+        # Tell the caller that the certificate is unavailable.
+        return False
+    # Build the openssl command that creates a self-signed certificate valid for 30 days.
+    command = ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", KEY_FILE, "-out", CERT_FILE, "-days", "30", "-subj", "/CN=Amon-Eye Local", "-addext", "subjectAltName=" + build_cert_san()]
+    # Run openssl and capture its output so errors stay hidden unless needed.
+    try:
+        # Execute the command without showing openssl output in the terminal.
+        result = subprocess.run(command, capture_output=True, text=True)
+    # Catch a missing openssl binary.
+    except FileNotFoundError:
+        # Tell the user how to install openssl.
+        print(RED + "openssl not found: install it (e.g. sudo apt install openssl) to use HTTPS." + RESET)
+        # Tell the caller that the certificate is unavailable.
+        return False
+    # Check that openssl succeeded and wrote both files.
+    if result.returncode != 0 or not os.path.isfile(CERT_FILE) or not os.path.isfile(KEY_FILE):
+        # Show the openssl error to help diagnose the problem.
+        print(RED + "Certificate generation failed: " + (result.stderr.strip() or "unknown error") + RESET)
+        # Tell the caller that the certificate is unavailable.
+        return False
+    # Restrict the private key permissions to the current user.
+    try:
+        # Read and write only for the owner.
+        os.chmod(KEY_FILE, 0o600)
+    # Ignore permission errors on filesystems that do not support chmod.
+    except OSError:
+        # The certificate is still usable without the restriction.
+        pass
+    # Tell the caller that the certificate was generated.
+    return True
+
+# Turn HTTPS on or off, generating a fresh self-signed certificate when enabling it.
+def toggle_https():
+    # Tell Python that we are modifying the global HTTPS_ENABLED variable.
+    global HTTPS_ENABLED
+    # Enabling HTTPS requires a fresh certificate that matches the current LAN addresses.
+    if not HTTPS_ENABLED:
+        # Generate the certificate and stop if openssl failed.
+        if not ensure_certificate():
+            # Keep HTTP mode when the certificate is missing.
+            return
+        # Switch the server URL scheme to HTTPS.
+        HTTPS_ENABLED = True
+        # Confirm the new mode in teal.
+        print(TEAL + "HTTPS enabled (self-signed certificate in " + CERT_DIR + "/)." + RESET)
+        # Explain the one-time browser warning shown on every device.
+        print(AMBER + "The browser will warn about the self-signed certificate: click Advanced -> Proceed (or trust the certificate) so the camera prompt can appear." + RESET)
+        # Show the new local link.
+        print(TEXT + f"Local link: https://127.0.0.1:{PORT}/" + RESET)
+        # Show the LAN links to open on other devices when the server listens on the LAN.
+        if is_lan_exposed():
+            # Print one HTTPS link per detected LAN address.
+            for ip in get_lan_ips():
+                # Show the secure link for a phone or another computer.
+                print(TEXT + f"LAN link:   https://{ip}:{PORT}/" + RESET)
+    # Disabling HTTPS switches back to plain HTTP.
+    else:
+        # Switch the server URL scheme back to HTTP.
+        HTTPS_ENABLED = False
+        # Confirm the change in teal.
+        print(TEAL + "HTTPS disabled: URLs use http:// again." + RESET)
+
 # Play the launch animation before starting the Flask server.
 def ignite_server():
     # Clear the screen for a clean launch sequence.
@@ -873,8 +981,18 @@ def ignite_server():
     print(MUTED + f"  [page] template: {ACTIVE_TEMPLATE}" + RESET)
     # Print the selected capture mode in light text.
     print(TEXT + f"  [mode] {MODE_LABELS.get(MODE, MODE)}" + RESET)
+    # Pick the URL scheme shown in every link (https when the self-signed HTTPS option is on).
+    scheme = url_scheme()
     # Print the local URL where the server is now listening.
-    print(TEAL + f"\n  [ok] Amon-Eye online  -> http://127.0.0.1:{PORT}/" + RESET)
+    print(TEAL + f"\n  [ok] Amon-Eye online  -> {scheme}://127.0.0.1:{PORT}/" + RESET)
+    # Explain the HTTPS state so camera prompts work on other devices.
+    if HTTPS_ENABLED:
+        # Remind the user that the self-signed certificate shows a warning once per device.
+        print(TEAL + "  [ok] HTTPS on (self-signed): on each device click Advanced -> Proceed once, then the camera prompt appears." + RESET)
+    # Otherwise warn that other devices cannot get a camera prompt over plain HTTP.
+    else:
+        # Tell the user how to enable HTTPS for the victim device on the LAN.
+        print(MUTED + "  [i] HTTPS off: camera prompt works on 127.0.0.1 only. Enable HTTPS with [8] so other devices (e.g. the victim PC) can prompt." + RESET)
     # Discover the LAN addresses once so they can be shared by every link below.
     lan_ips = get_lan_ips()
     # Show the LAN links only when the server listens on all interfaces.
@@ -884,7 +1002,7 @@ def ignite_server():
             # Label the first address (default route) as the main Wi-Fi link and the others as extra interfaces.
             label = "LAN (same Wi-Fi)  " if index == 0 else "LAN (other iface)"
             # Tell the user which address to type on a phone or another computer.
-            print(TEAL + f"  [ok] {label} -> http://{ip}:{PORT}/" + RESET)
+            print(TEAL + f"  [ok] {label} -> {scheme}://{ip}:{PORT}/" + RESET)
         # Warn when no LAN address could be found.
         if not lan_ips:
             # Explain that the machine may not be connected to a local network.
@@ -902,7 +1020,7 @@ def ignite_server():
     # Print the live viewer link only when live stream mode is active.
     if MODE == "live":
         # Tell the user where to watch the live camera stream on this machine.
-        print(TEAL + f"  [ok] live viewer link -> http://127.0.0.1:{PORT}/live" + RESET)
+        print(TEAL + f"  [ok] live viewer link -> {scheme}://127.0.0.1:{PORT}/live" + RESET)
         # Show the LAN live viewer links when the server is exposed.
         if is_lan_exposed():
             # Print one live viewer link per LAN address.
@@ -910,13 +1028,19 @@ def ignite_server():
                 # Label the main link and the extra interfaces like the camera links above.
                 label = "live viewer link  " if index == 0 else "live viewer other "
                 # Other devices open this URL to watch the stream.
-                print(TEAL + f"  [ok] {label} -> http://{ip}:{PORT}/live" + RESET)
+                print(TEAL + f"  [ok] {label} -> {scheme}://{ip}:{PORT}/live" + RESET)
         # Explain that the camera page must stay open on the device being watched.
         print(MUTED + "  Keep the camera page open on the device, then open /live in another tab or share the /live link." + RESET)
     # Explain how to reach the camera page from a phone or from the Internet.
-    print(MUTED + f"  [tip] Phone camera needs HTTPS: run 'cloudflared tunnel --url http://127.0.0.1:{PORT} --protocol http2' (or 'ssh -R 80:localhost:{PORT} serveo.net')" + RESET)
-    # Finish the tunnel tip with what URL to share.
-    print(MUTED + "        then open the generated https://... URL on the phone (viewers open the same URL + /live)." + RESET)
+    if HTTPS_ENABLED:
+        # Tunnel tip for HTTPS mode: cloudflared must skip the self-signed certificate check.
+        print(MUTED + f"  [tip] Public sharing: run 'cloudflared tunnel --url https://127.0.0.1:{PORT} --protocol http2 --no-tls-verify' and share the generated https://... URL." + RESET)
+    # Tunnel tip for HTTP mode: the tunnel itself provides the HTTPS page needed by other devices.
+    else:
+        # Give the tunnel commands that generate a trusted https:// link.
+        print(MUTED + f"  [tip] Other-device camera needs HTTPS: enable [8], or run 'cloudflared tunnel --url http://127.0.0.1:{PORT} --protocol http2' (or 'ssh -R 80:localhost:{PORT} serveo.net')" + RESET)
+        # Finish the tunnel tip with what URL to share.
+        print(MUTED + "        then open the generated https://... URL on the other device (viewers open the same URL + /live)." + RESET)
     # Tell the user how to stop the server and come back to the menu.
     print(MUTED + "  Press CTRL+C to stop the server and return to the menu.\n" + RESET)
 
@@ -933,7 +1057,7 @@ def choose_mode():
     # Print option 2: video recording mode.
     print(RED + "[2]" + RESET + " Video recording " + MUTED + "(WebM video -> " + CAPTURE_DIR + "/)" + RESET)
     # Print option 3: live stream mode.
-    print(RED + "[3]" + RESET + " Live stream " + MUTED + "(watch live at http://127.0.0.1:" + str(PORT) + "/live)" + RESET)
+    print(RED + "[3]" + RESET + " Live stream " + MUTED + "(watch live at " + url_scheme() + "://127.0.0.1:" + str(PORT) + "/live)" + RESET)
     # Print option 0: back to the main menu.
     print(RED + "[0]" + RESET + " Back\n")
     # Ask the user to type a mode number.
@@ -974,12 +1098,18 @@ def start_server():
     VIDEO_FILE = None
     # Reset the video size counter.
     VIDEO_SIZE = 0
+    # Refresh the self-signed certificate so it covers the current LAN addresses.
+    if HTTPS_ENABLED and not ensure_certificate():
+        # Stop the launch instead of silently falling back to plain HTTP.
+        return
     # Play the server launch animation first.
     ignite_server()
+    # Build the ssl_context argument only when HTTPS is enabled (Werkzeug expects certificate and key files).
+    ssl_context = (CERT_FILE, KEY_FILE) if HTTPS_ENABLED else None
     # Catch CTRL+C so the program does not crash when the server stops.
     try:
         # Launch the Flask server on BIND_HOST (0.0.0.0 = LAN, 127.0.0.1 = local only) with debug off.
-        app.run(host=BIND_HOST, port=PORT, debug=False)
+        app.run(host=BIND_HOST, port=PORT, debug=False, ssl_context=ssl_context)
     # This block runs when CTRL+C interrupts the server.
     except KeyboardInterrupt:
         # Print a clean message when the server is stopped.
@@ -1285,7 +1415,7 @@ def show_about():
     # Print the import possibility in light text.
     print(TEXT + "You can also import your own index.html template from the menu." + RESET)
     # Explain the network exposure setting and how other devices reach the server.
-    print(TEXT + "Network: binds 0.0.0.0 (LAN) by default; use menu [7] for local-only. Phone cameras need HTTPS (tunnel)." + RESET)
+    print(TEXT + "Network: binds 0.0.0.0 (LAN) by default; use menu [7] for local-only. Enable HTTPS with [8] so other devices get the camera prompt." + RESET)
     # Print the ethical reminder in amber.
     print(AMBER + "Ethical use only: your own devices or explicit consent." + RESET)
 
@@ -1327,6 +1457,10 @@ def main():
         elif choice == "7":
             # Ask between LAN exposure and local-only mode.
             change_bind_host()
+        # Turn the self-signed HTTPS server on or off if the user chose option 8.
+        elif choice == "8":
+            # Generate the certificate if needed, then switch the URL scheme.
+            toggle_https()
         # Show the About block if the user chose option a.
         elif choice == "a":
             # Print the about text.

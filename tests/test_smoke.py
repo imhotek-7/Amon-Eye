@@ -6,6 +6,10 @@ import base64
 import importlib.util
 # Import os to inspect files written by the server.
 import os
+# Import shutil to check whether the openssl binary is available.
+import shutil
+# Import ssl to validate the generated certificate and key pair.
+import ssl
 # Import tempfile to isolate every test in its own capture folder.
 import tempfile
 # Import unittest to define standard test cases.
@@ -253,6 +257,40 @@ class AmonEyeSmokeTests(unittest.TestCase):
     def test_ufw_probe_is_safe(self):
         # The firewall check must return a boolean on every system.
         self.assertIsInstance(self.mod.ufw_port_looks_blocked(3333), bool)
+
+    # Check that HTTPS is off by default and that the toggle generates a usable certificate.
+    @unittest.skipUnless(shutil.which("openssl"), "openssl is required to generate certificates")
+    def test_https_toggle_generates_certificate(self):
+        # HTTPS must be disabled by default.
+        self.assertFalse(self.mod.HTTPS_ENABLED)
+        # The default URL scheme must be plain HTTP.
+        self.assertEqual(self.mod.url_scheme(), "http")
+        # Redirect the certificate folder into the temporary directory.
+        self.mod.CERT_DIR = os.path.join(self.tmp.name, "certs")
+        # Point the certificate path to the temporary folder.
+        self.mod.CERT_FILE = os.path.join(self.mod.CERT_DIR, "cert.pem")
+        # Point the private key path to the temporary folder.
+        self.mod.KEY_FILE = os.path.join(self.mod.CERT_DIR, "key.pem")
+        # Enable HTTPS through the menu handler.
+        self.mod.toggle_https()
+        # HTTPS must now be enabled.
+        self.assertTrue(self.mod.HTTPS_ENABLED)
+        # The URL scheme must now be HTTPS.
+        self.assertEqual(self.mod.url_scheme(), "https")
+        # Both certificate files must exist.
+        self.assertTrue(os.path.isfile(self.mod.CERT_FILE))
+        # The private key file must exist too.
+        self.assertTrue(os.path.isfile(self.mod.KEY_FILE))
+        # Build a TLS server context that must accept the generated pair.
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        # Load the generated certificate and key (raises on a mismatch or bad file).
+        context.load_cert_chain(self.mod.CERT_FILE, self.mod.KEY_FILE)
+        # Disable HTTPS again.
+        self.mod.toggle_https()
+        # HTTPS must be off again.
+        self.assertFalse(self.mod.HTTPS_ENABLED)
+        # The URL scheme must be plain HTTP again.
+        self.assertEqual(self.mod.url_scheme(), "http")
 
 
 # Run the tests when the file is executed directly.
