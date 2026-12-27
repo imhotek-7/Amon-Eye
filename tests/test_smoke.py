@@ -258,6 +258,17 @@ class AmonEyeSmokeTests(unittest.TestCase):
         # The firewall check must return a boolean on every system.
         self.assertIsInstance(self.mod.ufw_port_looks_blocked(3333), bool)
 
+    # Check that the startup tunnel tip always names the local target and a supported client.
+    def test_tunnel_tip_builds_local_target(self):
+        # Ask for the tip using the current module settings.
+        tip = self.mod.tunnel_tip()
+        # The tip must be a non-empty string.
+        self.assertIsInstance(tip, str)
+        # The tip must point the tunnel at the local server port.
+        self.assertIn(f"127.0.0.1:{self.mod.PORT}", tip)
+        # The tip must mention cloudflared or ngrok so the user knows what to install or run.
+        self.assertTrue("cloudflared" in tip or "ngrok" in tip)
+
     # Check that HTTPS is on by default and that the toggle generates a usable certificate.
     @unittest.skipUnless(shutil.which("openssl"), "openssl is required to generate certificates")
     def test_https_enabled_by_default_and_toggle(self):

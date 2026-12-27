@@ -10,6 +10,8 @@ import logging
 import os
 # Import re to find HTML tags when inserting the disclaimer or capture script.
 import re
+# Import shutil to detect which tunnel client (cloudflared or ngrok) is installed.
+import shutil
 # Import socket to detect the machine's LAN IP addresses for the startup links.
 import socket
 # Import subprocess to run openssl and create the optional self-signed HTTPS certificate.
@@ -969,6 +971,38 @@ def toggle_https():
         # Confirm the change in teal.
         print(TEAL + "HTTPS disabled: URLs use http:// again." + RESET)
 
+# Return the installed tunnel client to recommend: "cloudflared", "ngrok" or None.
+def tunnel_tool():
+    # Prefer cloudflared because its quick tunnel needs no account.
+    if shutil.which("cloudflared"):
+        # Report cloudflared as available.
+        return "cloudflared"
+    # Fall back to ngrok when the agent is installed (it needs a configured authtoken).
+    if shutil.which("ngrok"):
+        # Report ngrok as available.
+        return "ngrok"
+    # Tell the caller that no supported tunnel client was found.
+    return None
+
+# Build the tunnel command shown at startup so it matches the installed client and scheme.
+def tunnel_tip():
+    # Build the local target URL with the scheme currently served by Flask.
+    target = f"{url_scheme()}://127.0.0.1:{PORT}"
+    # Select the flags cloudflared needs for hotspots and the self-signed certificate.
+    tls_flags = " --protocol http2 --no-tls-verify" if HTTPS_ENABLED else " --protocol http2"
+    # Suggest cloudflared when it is installed.
+    if tunnel_tool() == "cloudflared":
+        # Show the exact cloudflared command for the current scheme and port.
+        return f"run 'cloudflared tunnel --url {target}{tls_flags}'"
+    # Suggest ngrok when it is installed instead.
+    if tunnel_tool() == "ngrok":
+        # ngrok takes a full https:// URL for TLS upstreams and a host:port for plain HTTP.
+        ngrok_target = target if HTTPS_ENABLED else f"127.0.0.1:{PORT}"
+        # Show the ngrok command for the current scheme and port.
+        return f"run 'ngrok http {ngrok_target}'"
+    # Otherwise explain which client to install and show the cloudflared command to use afterwards.
+    return f"install cloudflared or ngrok (see README Requirements), then run 'cloudflared tunnel --url {target}{tls_flags}'"
+
 # Play the launch animation before starting the Flask server.
 def ignite_server():
     # Clear the screen for a clean launch sequence.
@@ -1031,16 +1065,14 @@ def ignite_server():
                 print(TEAL + f"  [ok] {label} -> {scheme}://{ip}:{PORT}/live" + RESET)
         # Explain that the camera page must stay open on the device being watched.
         print(MUTED + "  Keep the camera page open on the device, then open /live in another tab or share the /live link." + RESET)
-    # Explain how to reach the camera page from a phone or from the Internet.
-    if HTTPS_ENABLED:
-        # Tunnel tip for HTTPS mode: cloudflared must skip the self-signed certificate check.
-        print(MUTED + f"  [tip] Public sharing: run 'cloudflared tunnel --url https://127.0.0.1:{PORT} --protocol http2 --no-tls-verify' and share the generated https://... URL." + RESET)
-    # Tunnel tip for HTTP mode: the tunnel itself provides the HTTPS page needed by other devices.
-    else:
-        # Give the tunnel commands that generate a trusted https:// link.
-        print(MUTED + f"  [tip] Other-device camera needs HTTPS: enable [8], or run 'cloudflared tunnel --url http://127.0.0.1:{PORT} --protocol http2' (or 'ssh -R 80:localhost:{PORT} serveo.net')" + RESET)
-        # Finish the tunnel tip with what URL to share.
-        print(MUTED + "        then open the generated https://... URL on the other device (viewers open the same URL + /live)." + RESET)
+    # Build the public-sharing tip for the detected tunnel client and current scheme.
+    print(MUTED + f"  [tip] Public sharing: {tunnel_tip()} and share the generated https://... URL." + RESET)
+    # Remind the user to open the same URL + /live on viewers.
+    print(MUTED + "        open that https://... URL on the other device (viewers open the same URL + /live)." + RESET)
+    # In HTTP mode remind that the tunnel URL is what gives other devices a secure page.
+    if not HTTPS_ENABLED:
+        # Explain that the tunnel's https:// URL provides the secure context needed for cameras.
+        print(MUTED + "        HTTPS is off: the tunnel's https:// URL is what lets other devices get the camera prompt." + RESET)
     # Tell the user how to stop the server and come back to the menu.
     print(MUTED + "  Press CTRL+C to stop the server and return to the menu.\n" + RESET)
 

@@ -31,6 +31,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Documented external tools in `requirements.txt` and README: `cloudflared` is **not**
+  preinstalled on Kali, with copy-paste install commands for Kali (.deb) and Arch (pacman);
+  `ngrok` setup (free authtoken) and the HTTPS upstream command
+  `ngrok http https://127.0.0.1:3333` are documented too. Serveo is marked as not
+  recommended because its free SSH relay is unreliable.
+- The startup public-sharing tip now detects the installed tunnel client: it prints the
+  `cloudflared` command when available, the `ngrok` command when only `ngrok` is installed,
+  and an install hint when neither is present (`tunnel_tool()` / `tunnel_tip()`).
 - LAN address detection now lists only real network interfaces and skips loopback, VMware,
   libvirt, Docker and VPN bridges; the default-route address is shown first.
 - The startup screen no longer shows the `[boot]`/`[core]` loading progress bars; the
