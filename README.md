@@ -72,7 +72,8 @@ by learners.
 ## Features
 
 - **Three server modes**: image capture, video recording and live stream.
-- **Terminal UI** with a block-letter banner, animated progress bars and a light sweep.
+- **Terminal UI** with a block-letter banner, a line-by-line reveal, a light sweep and a
+  smooth menu reveal (no loading progress bars).
 - **Built-in templates**: default showcase, Christmas, Birthday and New Year — plus import
   of your own HTML page with automatic injection of the ethical disclaimer and camera
   harness.
@@ -326,21 +327,34 @@ machine: loopback, Wi-Fi/Ethernet and VPN. The startup screen prints the links t
 - Open the **LAN link** printed at startup, e.g. `http://192.168.1.20:3333/` (or `/live`).
   `http://127.0.0.1:3333` only works on the machine running the server — on a phone it
   points to the phone itself.
-- If the page does not load, allow the port through the firewall on the machine running
-  Amon-Eye (only needed once):
+- Amon-Eye only lists real network interfaces (loopback, VMware, libvirt, Docker and VPN
+  bridges are skipped). When the computer uses a phone hotspot, the printed LAN address is
+  the computer's address on that hotspot (e.g. `10.225.10.1`), not the phone's address.
+- If the page does not load, check the firewall on the machine running Amon-Eye. With **ufw**
+  active (default policy `DROP`), the terminal prints an amber warning that looks like:
+
+  ```text
+  [!] Firewall (ufw) seems to block TCP 3333: run 'sudo ufw allow 3333/tcp' so other devices can connect.
+  ```
+
+  Run the command once in a terminal on that machine (it asks for your password):
 
   ```bash
-  # ufw (Debian/Ubuntu)
+  # ufw (Debian/Ubuntu, and Omarchy/Arch when ufw is enabled)
   sudo ufw allow 3333/tcp
   # firewalld (Fedora/Arch with firewalld)
   sudo firewall-cmd --add-port=3333/tcp
   ```
 
-- Check that both devices are on the same network and that the router does not enable
-  "AP/client isolation" on Wi-Fi.
+  Tunnels such as Cloudflare Tunnel do **not** need this rule: they connect from the same
+  machine to `127.0.0.1`.
+- Check that both devices are on the same network or hotspot, and that the hotspot does not
+  enable client isolation.
 - **Phone camera:** a plain HTTP LAN page is not a secure context, so mobile browsers block
-  `getUserMedia` there. A phone can *watch* `/live` over the LAN, but to *use its camera* on
-  `/` it must open the page through HTTPS (next section).
+  `getUserMedia` there (the page shows *"Camera needs a secure page — use http://127.0.0.1
+  on this PC or the HTTPS tunnel link on a phone"*). A phone can *watch* `/live` over the
+  LAN once the firewall allows the port, but to *use its camera* on `/` it must open the
+  page through HTTPS (next section).
 
 ### From the Internet with a tunnel
 
@@ -348,7 +362,7 @@ Start Amon-Eye (`[1]`), then in a second terminal point a tunnel at the local po
 
 ```bash
 # Cloudflare Tunnel (no account for a quick tunnel)
-cloudflared tunnel --url http://127.0.0.1:3333
+cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2
 
 # Serveo (SSH only)
 ssh -R 80:localhost:3333 serveo.net
@@ -356,6 +370,11 @@ ssh -R 80:localhost:3333 serveo.net
 # ngrok (account required)
 ngrok http 3333
 ```
+
+> [!TIP]
+> `--protocol http2` makes Cloudflare Tunnel use TCP instead of QUIC/UDP, which is handy on
+> phone hotspots and restrictive networks. Without it, if the log repeats
+> `ERR Register tunnel error ... context deadline exceeded`, add `--protocol http2`.
 
 Use the public `https://…` URL printed by the tunnel:
 
@@ -371,7 +390,10 @@ Troubleshooting:
 - The tunnel command must be run **while the server is running** and target the same port
   (`3333` unless you changed it).
 - If LAN devices work but tunnel visitors do not, restart the tunnel and check its terminal
-  for errors (expired session, rate limit, firewall on the host).
+  for errors (expired session, rate limit, firewall on the host). On a phone hotspot, add
+  `--protocol http2` if Cloudflare logs `Register tunnel error ... context deadline exceeded`.
+- Cloudflare Tunnel does not need a firewall rule for the Amon-Eye port: the tunnel process
+  connects to `127.0.0.1` from the same machine, and ufw allows outgoing connections.
 - If everything works locally but remote pages time out, make sure the tunnel runs on the
   same machine and targets `http://127.0.0.1:<PORT>`. A tunnel in Docker or on another
   machine needs the default `0.0.0.0` binding (`[7]`) to reach Amon-Eye.

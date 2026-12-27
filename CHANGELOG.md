@@ -15,8 +15,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reminder and an amber warning when LAN exposure is on.
 - `X-Accel-Buffering: no` header on `/stream` so proxies and tunnels forward live frames
   without buffering.
+- Startup warning when **ufw** is enabled and seems to block the server port, with the exact
+  `sudo ufw allow <port>/tcp` command to run.
 - Smoke tests for the default LAN binding, bind address switching and LAN IP detection.
 - README section on LAN and Internet access (tunnels, firewall, secure-context rules).
+
+### Changed
+
+- LAN address detection now lists only real network interfaces and skips loopback, VMware,
+  libvirt, Docker and VPN bridges; the default-route address is shown first.
+- The startup screen no longer shows the `[boot]`/`[core]` loading progress bars; the
+  banner reveal, light sweep and menu reveal are kept.
+- Clearer camera error message when the page is not a secure context.
 
 ### Fixed
 

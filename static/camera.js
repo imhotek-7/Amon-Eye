@@ -309,7 +309,7 @@ async function startCamera() {
 
     try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            throw new Error("Camera API unavailable (use localhost or HTTPS)");
+            throw new Error("Camera needs a secure page — use http://127.0.0.1 on this PC or the HTTPS tunnel link on a phone");
         }
 
         // Ask the local server which mode is active before starting anything.

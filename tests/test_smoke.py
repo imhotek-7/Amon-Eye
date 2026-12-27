@@ -246,6 +246,13 @@ class AmonEyeSmokeTests(unittest.TestCase):
             self.assertFalse(ip.startswith("127."))
             # The address must contain four numeric parts.
             self.assertEqual(len(ip.split(".")), 4)
+        # The list must not contain duplicates.
+        self.assertEqual(len(ips), len(set(ips)))
+
+    # Check that the best-effort ufw probe always returns a boolean and never raises.
+    def test_ufw_probe_is_safe(self):
+        # The firewall check must return a boolean on every system.
+        self.assertIsInstance(self.mod.ufw_port_looks_blocked(3333), bool)
 
 
 # Run the tests when the file is executed directly.
