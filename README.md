@@ -49,16 +49,22 @@ page and a live viewer page.
 
 Amon-Eye is a small, self-contained lab for learning how browser camera access works:
 
-- a **terminal menu** to choose the mode, port, capture folder and showcase template;
-- a **local Flask server** bound to `127.0.0.1` that serves pages and receives frames;
+- a **terminal menu** to choose the mode, port, bind address, capture folder and showcase
+  template;
+- a **Flask server** that listens on `0.0.0.0` by default (reachable from this machine, from
+  phones on the same LAN and through tunnels) and can be switched to `127.0.0.1` local-only
+  with menu `[7]`;
 - a **camera page** that requests camera access with `getUserMedia` and sends frames
   according to the active mode;
 - a **live viewer** page (`/live`) that displays the camera feed in near real time.
 
-Everything is designed to stay on your machine: captures are written to the local
-`captures/` folder (or kept in memory for the live mode), and the terminal prints a clean,
-readable log of what happens. The only external request is the optional approximate IP
-geolocation lookup (`ip-api.com`) printed in the terminal when a page is opened.
+Captures stay on your machine: they are written to the local `captures/` folder (or kept in
+memory for the live mode), and the terminal prints a clean, readable log of what happens.
+The default LAN binding only exposes the web pages to devices that can reach your machine;
+there is **no login**, so anyone on your network can open them while the server runs. Switch
+to `127.0.0.1` with `[7]` for local-only use. The only external request is the optional
+approximate IP geolocation lookup (`ip-api.com`) printed in the terminal when a page is
+opened.
 
 The project is intentionally small and heavily commented, so it can be read and understood
 by learners.
@@ -70,6 +76,9 @@ by learners.
 - **Built-in templates**: default showcase, Christmas, Birthday and New Year — plus import
   of your own HTML page with automatic injection of the ethical disclaimer and camera
   harness.
+- **LAN and tunnel friendly**: binds `0.0.0.0` by default, prints the LAN links to use on
+  other devices, and works behind Cloudflare Tunnel / Serveo / ngrok (see
+  [Network access](#network-access-lan-and-internet)).
 - **Live viewer** with a pulsing `LIVE` badge, placeholder, fullscreen and automatic
   reconnection.
 - **Visitor log** in the terminal: IP address (supports `CF-Connecting-IP` and
@@ -125,7 +134,7 @@ Choosing **[1] Start server** opens a mode submenu:
 └──────────────────────────────────────────────────────────────────────────────────┘
                                       │
                                       ▼
-┌──────────────────────────── Flask server (127.0.0.1) ────────────────────────────┐
+┌────────────────────────── Flask server (0.0.0.0:3333) ───────────────────────────┐
 │  /            → serves templates/index.html and logs the visit                   │
 │  /frame       → saves JPG (images) · stores in memory (live) · 409 (video)       │
 │  /api/mode    → current mode + live stream settings                              │
@@ -162,8 +171,10 @@ A few implementation notes:
   supports them too).
 - Node.js is only needed to run the optional JavaScript syntax check.
 
-> `getUserMedia` requires a secure context. `http://127.0.0.1` and `http://localhost` are
-> accepted by browsers; a plain HTTP LAN IP is generally not.
+> `getUserMedia` requires a secure context. `http://127.0.0.1`, `http://localhost` and any
+> `https://` page are accepted by browsers; a plain HTTP LAN IP (`http://192.168.x.x`) is
+> generally **not**, so a phone can watch `/live` over the LAN but needs an HTTPS tunnel URL
+> to use its own camera on `/`.
 
 ## Installation
 
@@ -191,12 +202,13 @@ python3 Amon-Eye.py
 The terminal displays the animated banner and the main menu:
 
 ```text
-[1] Start server (http://127.0.0.1:3333)
+[1] Start server (http://127.0.0.1:3333 - LAN on)
 [2] List captures
 [3] Change port (current: 3333)
 [4] Change capture directory (current: captures)
 [5] Change template (current: Merry Christmas)
 [6] Import template (your own index.html)
+[7] Change bind address (current: 0.0.0.0 - LAN)
 [a] About
 [0] Exit
 ```
@@ -211,6 +223,7 @@ The terminal displays the animated banner and the main menu:
 | `4` | Change the capture directory (`~` is expanded and the folder is created if needed). |
 | `5` | Apply one of the built-in templates to `templates/index.html`. |
 | `6` | Import your own `.html` file as the camera page. The ethical disclaimer and the camera harness are added automatically if missing. |
+| `7` | Change the bind address: `0.0.0.0` (LAN, default) or `127.0.0.1` (this machine only). |
 | `a` | Show the About section and social links. |
 | `0` | Exit. |
 
@@ -221,9 +234,12 @@ The terminal displays the animated banner and the main menu:
    - `1` — Image capture
    - `2` — Video recording
    - `3` — Live stream
-3. Open `http://127.0.0.1:3333/` in your browser and allow camera access.
-4. For the live mode, also open `http://127.0.0.1:3333/live` in another tab (or share the
-   `/live` link when using a tunnel). Keep the camera page open on the device being filmed.
+3. Open `http://127.0.0.1:3333/` in your browser and allow camera access. On a phone or
+   another device, use the LAN link printed at startup (`http://<LAN-IP>:3333/`) or the HTTPS
+   tunnel URL — never `127.0.0.1`, which always means *that device itself*.
+4. For the live mode, also open `http://127.0.0.1:3333/live` in another tab (or share
+   `http://<LAN-IP>:3333/live` on the same Wi-Fi, or the tunnel URL + `/live`). Keep the
+   camera page open on the device being filmed.
 5. Press `Ctrl+C` in the terminal to stop the server.
 
 Captured files are written to `captures/`:
@@ -270,9 +286,10 @@ template can use the same `camera.js`; no extra front-end code is needed.
    access. This page is the source.
 3. Open `http://127.0.0.1:3333/live` in another tab or on another device. This page is the
    viewer.
-4. To share the viewer over the Internet, expose the local server with a tunnel (for
-   example `cloudflared` or `ngrok`) and open `https://<your-tunnel>/live`. The camera page
-   on `/` must stay open.
+4. To share the viewer over the Internet, expose the local server with a tunnel (see
+   [Network access](#network-access-lan-and-internet)) and open `https://<your-tunnel>/live`.
+   The camera page on `/` must stay open on the device being filmed. On the same Wi-Fi, open
+   `http://<LAN-IP>:3333/live` instead (one of the LAN links printed at startup).
 
 > [!NOTE]
 > Live frames are kept in memory and are not recorded. The viewer reconnects automatically
@@ -293,12 +310,82 @@ through `/api/mode`:
 On a slow tunnel or Wi-Fi, lower `LIVE_QUALITY` (e.g. `0.45`), reduce the dimensions
 (e.g. `320×240`) or increase `LIVE_INTERVAL_MS` (e.g. `100`), then restart the server.
 
+## Network access (LAN and Internet)
+
+By default Amon-Eye binds to `0.0.0.0`, which listens on **every network interface** of the
+machine: loopback, Wi-Fi/Ethernet and VPN. The startup screen prints the links to use:
+
+```text
+[ok] Amon-Eye online  -> http://127.0.0.1:3333/
+[ok] LAN (same Wi-Fi) -> http://192.168.1.20:3333/
+[!] LAN exposure is on: anyone on your network can open this page and /live (no login).
+```
+
+### From another device on the same LAN
+
+- Open the **LAN link** printed at startup, e.g. `http://192.168.1.20:3333/` (or `/live`).
+  `http://127.0.0.1:3333` only works on the machine running the server — on a phone it
+  points to the phone itself.
+- If the page does not load, allow the port through the firewall on the machine running
+  Amon-Eye (only needed once):
+
+  ```bash
+  # ufw (Debian/Ubuntu)
+  sudo ufw allow 3333/tcp
+  # firewalld (Fedora/Arch with firewalld)
+  sudo firewall-cmd --add-port=3333/tcp
+  ```
+
+- Check that both devices are on the same network and that the router does not enable
+  "AP/client isolation" on Wi-Fi.
+- **Phone camera:** a plain HTTP LAN page is not a secure context, so mobile browsers block
+  `getUserMedia` there. A phone can *watch* `/live` over the LAN, but to *use its camera* on
+  `/` it must open the page through HTTPS (next section).
+
+### From the Internet with a tunnel
+
+Start Amon-Eye (`[1]`), then in a second terminal point a tunnel at the local port:
+
+```bash
+# Cloudflare Tunnel (no account for a quick tunnel)
+cloudflared tunnel --url http://127.0.0.1:3333
+
+# Serveo (SSH only)
+ssh -R 80:localhost:3333 serveo.net
+
+# ngrok (account required)
+ngrok http 3333
+```
+
+Use the public `https://…` URL printed by the tunnel:
+
+- camera page: `https://<tunnel-url>/` (works on phones because the tunnel provides HTTPS);
+- live viewer: `https://<tunnel-url>/live`;
+- keep `http://127.0.0.1:3333` as the tunnel target; the tunnel itself makes the server
+  reachable from outside, so the default `0.0.0.0` binding is fine for tunnels too.
+
+Troubleshooting:
+
+- Share the **tunnel URL**, never `http://127.0.0.1:3333` or `localhost` — those are only
+  valid on your own machine.
+- The tunnel command must be run **while the server is running** and target the same port
+  (`3333` unless you changed it).
+- If LAN devices work but tunnel visitors do not, restart the tunnel and check its terminal
+  for errors (expired session, rate limit, firewall on the host).
+- If everything works locally but remote pages time out, make sure the tunnel runs on the
+  same machine and targets `http://127.0.0.1:<PORT>`. A tunnel in Docker or on another
+  machine needs the default `0.0.0.0` binding (`[7]`) to reach Amon-Eye.
+- A tunnel is a public URL with **no authentication**: anyone with the link can open `/`,
+  `/live` and send frames. Share it only with people who consented, stop the tunnel when
+  done, and prefer `[7]` → `127.0.0.1` for solo local sessions.
+
 ## Configuration
 
 | Setting | Location | Default |
 |---|---|---|
 | Server mode | `MODE` in `Amon-Eye.py` | `"images"` |
 | Port | `PORT` in `Amon-Eye.py` (or menu `[3]`) | `3333` |
+| Bind address | `BIND_HOST` in `Amon-Eye.py` (or menu `[7]`) | `0.0.0.0` (LAN) |
 | Capture folder | `CAPTURE_DIR` in `Amon-Eye.py` (or menu `[4]`) | `captures` |
 | Social links | `YOUTUBE_URL`, `WHATSAPP_URL`, `DISCORD_URL` in `Amon-Eye.py` | — |
 | Templates | `templates/presets/` | 4 presets |
@@ -387,9 +474,14 @@ node --check static/camera.js
 
 Amon-Eye is a **local educational tool**, not a hardened server. Important points:
 
-- The server listens on `127.0.0.1` only and has **no authentication**.
-- If you expose it through a tunnel, anyone with the link can open `/`, `/live`, watch the
-  stream or post data. Put an authentication layer in front of it if needed.
+- The server listens on `0.0.0.0` (LAN) by default and has **no authentication**. Anyone on
+  the same network can open `/`, `/live`, watch the stream or post data while it runs.
+  Choose `[7]` → `127.0.0.1` to stay local-only.
+- If you expose it through a tunnel, anyone with the link can do the same from anywhere.
+  Put an authentication layer in front of it if needed, and stop the tunnel after use.
+- On plain HTTP LAN pages, phones block camera access (`getUserMedia` needs HTTPS or
+  `localhost`). Use an HTTPS tunnel for phone cameras, and only on devices you own or with
+  explicit consent.
 - Captures in `captures/` are stored unencrypted on your disk.
 - Geolocation sends the visitor's IP to `ip-api.com` over HTTP; results are cached in memory.
   Local and private IPs are never sent and are shown as `Local network`.

@@ -10,6 +10,8 @@ import logging
 import os
 # Import re to find HTML tags when inserting the disclaimer or capture script.
 import re
+# Import socket to detect the machine's LAN IP addresses for the startup links.
+import socket
 # Import sys to detect a real terminal and write animation frames directly.
 import sys
 # Import threading to share the latest live frame safely between request threads.
@@ -78,6 +80,8 @@ DISCORD_URL = "https://discord.gg/xQjdqTBzGs"
 
 # Default port for the local Flask server (can be changed from the menu).
 PORT = 3333
+# Bind address of the Flask server: 0.0.0.0 listens on the LAN, 127.0.0.1 stays local only.
+BIND_HOST = "0.0.0.0"
 # Default folder where captured images are stored (can be changed from the menu).
 CAPTURE_DIR = "captures"
 # Create the captures folder if it does not exist yet (no error if it already exists).
@@ -452,7 +456,8 @@ def live_page():
 # Function called when the live viewer page requests the video stream.
 def stream():
     # Return a continuous multipart MJPEG response built from the latest frames.
-    return Response(stream_frames(), mimetype="multipart/x-mixed-replace; boundary=frame", headers={"Cache-Control": "no-cache"})
+    # X-Accel-Buffering tells reverse proxies and tunnels not to buffer the MJPEG stream.
+    return Response(stream_frames(), mimetype="multipart/x-mixed-replace; boundary=frame", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 # Register the "/video/start" URL: starts a new video recording file.
 @app.route("/video/start", methods=["POST"])
@@ -686,8 +691,8 @@ def show_menu():
         TEXT + "[?] Choose an option:" + RESET,
         # Blank line after the question.
         "",
-        # Option 1: start the Flask server with the current port.
-        RED + "[1]" + RESET + " Start server " + MUTED + f"(http://127.0.0.1:{PORT})" + RESET,
+        # Option 1: start the Flask server with the current port and bind address.
+        RED + "[1]" + RESET + " Start server " + MUTED + f"(http://127.0.0.1:{PORT} - " + ("LAN on" if is_lan_exposed() else "local only") + ")" + RESET,
         # Option 2: list the captured images.
         RED + "[2]" + RESET + " List captures",
         # Option 3: change the server port.
@@ -698,6 +703,8 @@ def show_menu():
         RED + "[5]" + RESET + " Change template " + MUTED + f"(current: {ACTIVE_TEMPLATE})" + RESET,
         # Option 6: import the user's own index.html as the showcase template.
         RED + "[6]" + RESET + " Import template " + MUTED + "(your own index.html)" + RESET,
+        # Option 7: switch between LAN access (0.0.0.0) and local-only access (127.0.0.1).
+        RED + "[7]" + RESET + " Change bind address " + MUTED + f"(current: {BIND_HOST} - " + ("LAN" if is_lan_exposed() else "local only") + ")" + RESET,
         # Option a: display information about the tool.
         RED + "[a]" + RESET + " About",
         # Option 0: exit the program.
@@ -717,6 +724,50 @@ def draw_menu():
     # Print the menu options with the reveal animation.
     show_menu()
 
+# Tell whether the current bind address exposes the server to the local network.
+def is_lan_exposed():
+    # Wildcard addresses (IPv4 0.0.0.0 or IPv6 ::) listen on every network interface.
+    return BIND_HOST in ("0.0.0.0", "::")
+
+# Find the machine's LAN IPv4 addresses for display in the terminal (best effort).
+def get_lan_ips():
+    # Store every discovered LAN IPv4 address in discovery order.
+    ips = []
+    # Ask the operating system which local address reaches the outside world.
+    try:
+        # Open a UDP socket; connecting a UDP socket only selects a route, no packet is sent.
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # Close the probe socket automatically when the block ends.
+        with probe:
+            # Select the default route (this does not send any traffic).
+            probe.connect(("8.8.8.8", 80))
+            # Read the local address chosen by the OS for that route.
+            candidate = probe.getsockname()[0]
+        # Keep the address only when it is a real, non-loopback IPv4 address.
+        if candidate and not candidate.startswith("127."):
+            # Store the main LAN address first.
+            ips.append(candidate)
+    # Ignore errors when the machine has no usable network interface.
+    except OSError:
+        # Continue with the hostname lookup below.
+        pass
+    # Also resolve the hostname to catch machines with several interfaces.
+    try:
+        # Loop over every IPv4 address returned for the local hostname.
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            # Extract the address string from the getaddrinfo result.
+            ip = info[4][0]
+            # Keep unique, non-loopback addresses only.
+            if ip not in ips and not ip.startswith("127."):
+                # Store the extra address.
+                ips.append(ip)
+    # Ignore resolver errors and keep whatever was found before.
+    except OSError:
+        # The list may be empty when no LAN interface is available.
+        pass
+    # Return the discovered LAN addresses (possibly an empty list).
+    return ips
+
 # Play the launch animation before starting the Flask server.
 def ignite_server():
     # Clear the screen for a clean launch sequence.
@@ -732,13 +783,45 @@ def ignite_server():
     # Print the selected capture mode in light text.
     print(TEXT + f"  [mode] {MODE_LABELS.get(MODE, MODE)}" + RESET)
     # Print the local URL where the server is now listening.
-    print(TEAL + f"\n  [ok] Amon-Eye online -> http://127.0.0.1:{PORT}/" + RESET)
+    print(TEAL + f"\n  [ok] Amon-Eye online  -> http://127.0.0.1:{PORT}/" + RESET)
+    # Discover the LAN addresses once so they can be shared by every link below.
+    lan_ips = get_lan_ips()
+    # Show the LAN links only when the server listens on all interfaces.
+    if is_lan_exposed():
+        # Print one LAN link per discovered address (other devices on the same network use these).
+        for index, ip in enumerate(lan_ips):
+            # Label the first address (default route) as the main Wi-Fi link and the others as extra interfaces.
+            label = "LAN (same Wi-Fi)  " if index == 0 else "LAN (other iface)"
+            # Tell the user which address to type on a phone or another computer.
+            print(TEAL + f"  [ok] {label} -> http://{ip}:{PORT}/" + RESET)
+        # Warn when no LAN address could be found.
+        if not lan_ips:
+            # Explain that the machine may not be connected to a local network.
+            print(AMBER + "  [!] No LAN address detected - connect this machine to Wi-Fi or Ethernet to reach it from other devices." + RESET)
+        # Warn that binding 0.0.0.0 exposes the unauthenticated page to the whole network.
+        print(AMBER + "  [!] LAN exposure is on: anyone on your network can open this page and /live (no login)." + RESET)
+    # Otherwise tell the user the server stays reachable from this machine only.
+    else:
+        # Explain that local-only mode cannot be reached from other devices.
+        print(MUTED + f"  [i] Local only ({BIND_HOST}): other devices (and tunnels on another machine) cannot connect. Use [7] to expose it on the LAN." + RESET)
     # Print the live viewer link only when live stream mode is active.
     if MODE == "live":
-        # Tell the user where to watch the live camera stream.
+        # Tell the user where to watch the live camera stream on this machine.
         print(TEAL + f"  [ok] live viewer link -> http://127.0.0.1:{PORT}/live" + RESET)
+        # Show the LAN live viewer links when the server is exposed.
+        if is_lan_exposed():
+            # Print one live viewer link per LAN address.
+            for index, ip in enumerate(lan_ips):
+                # Label the main link and the extra interfaces like the camera links above.
+                label = "live viewer link  " if index == 0 else "live viewer other "
+                # Other devices open this URL to watch the stream.
+                print(TEAL + f"  [ok] {label} -> http://{ip}:{PORT}/live" + RESET)
         # Explain that the camera page must stay open on the device being watched.
         print(MUTED + "  Keep the camera page open on the device, then open /live in another tab or share the /live link." + RESET)
+    # Explain how to reach the camera page from a phone or from the Internet.
+    print(MUTED + f"  [tip] Phone camera needs HTTPS: run 'cloudflared tunnel --url http://127.0.0.1:{PORT}' (or 'ssh -R 80:localhost:{PORT} serveo.net')" + RESET)
+    # Finish the tunnel tip with what URL to share.
+    print(MUTED + "        then open the generated https://... URL on the phone (viewers open the same URL + /live)." + RESET)
     # Tell the user how to stop the server and come back to the menu.
     print(MUTED + "  Press CTRL+C to stop the server and return to the menu.\n" + RESET)
 
@@ -800,8 +883,8 @@ def start_server():
     ignite_server()
     # Catch CTRL+C so the program does not crash when the server stops.
     try:
-        # Launch the local Flask server with debug mode turned off.
-        app.run(host="127.0.0.1", port=PORT, debug=False)
+        # Launch the Flask server on BIND_HOST (0.0.0.0 = LAN, 127.0.0.1 = local only) with debug off.
+        app.run(host=BIND_HOST, port=PORT, debug=False)
     # This block runs when CTRL+C interrupts the server.
     except KeyboardInterrupt:
         # Print a clean message when the server is stopped.
@@ -844,6 +927,31 @@ def change_port():
     PORT = int(value)
     # Confirm the new port in teal.
     print(TEAL + f"Port changed to {PORT}." + RESET)
+
+# Ask the user for the bind address: LAN (0.0.0.0) or local only (127.0.0.1).
+def change_bind_host():
+    # Tell Python that we are modifying the global BIND_HOST variable.
+    global BIND_HOST
+    # Print the two supported choices and their meaning.
+    print(MUTED + "0.0.0.0   = reachable from other devices on the LAN (and by tunnels)" + RESET)
+    # Explain the local-only choice.
+    print(MUTED + "127.0.0.1 = reachable from this machine only" + RESET)
+    # Ask for the new bind address, showing the current value.
+    value = input(TEXT + f"New bind address (current {BIND_HOST}): " + RESET).strip()
+    # Accept only the two supported addresses.
+    if value not in ("0.0.0.0", "127.0.0.1"):
+        # Print an error in red when the address is not allowed.
+        print(RED + "Invalid bind address. Use 0.0.0.0 (LAN) or 127.0.0.1 (local only)." + RESET)
+        # Stop the function here.
+        return
+    # Save the chosen bind address.
+    BIND_HOST = value
+    # Confirm the new bind address in teal.
+    print(TEAL + f"Bind address changed to {BIND_HOST}." + RESET)
+    # Warn in amber when the server will be reachable by the whole local network.
+    if is_lan_exposed():
+        # Remind the user that there is no login on the page.
+        print(AMBER + "LAN exposure is on: anyone on your network can open the camera page and /live (no login)." + RESET)
 
 # Ask the user for a new capture folder and create it if needed.
 def change_capture_dir():
@@ -1081,6 +1189,8 @@ def show_about():
     print(TEXT + "Built-in templates: Default, Merry Christmas, Happy Birthday, Happy New Year." + RESET)
     # Print the import possibility in light text.
     print(TEXT + "You can also import your own index.html template from the menu." + RESET)
+    # Explain the network exposure setting and how other devices reach the server.
+    print(TEXT + "Network: binds 0.0.0.0 (LAN) by default; use menu [7] for local-only. Phone cameras need HTTPS (tunnel)." + RESET)
     # Print the ethical reminder in amber.
     print(AMBER + "Ethical use only: your own devices or explicit consent." + RESET)
 
@@ -1118,6 +1228,10 @@ def main():
         elif choice == "6":
             # Ask for an HTML file and install it as the showcase page.
             import_template()
+        # Change the bind address if the user chose option 7.
+        elif choice == "7":
+            # Ask between LAN exposure and local-only mode.
+            change_bind_host()
         # Show the About block if the user chose option a.
         elif choice == "a":
             # Print the about text.
