@@ -154,7 +154,8 @@ A few implementation notes:
 
 ## Requirements
 
-- **Python 3.9+** with **Flask 3.x** (tested with Python 3.15 and Flask 3.1.3).
+- **Python 3.9+** with **Flask 3.x** (tested locally with Python 3.15 / Flask 3.1.3, and in CI
+  with Python 3.12 and 3.13).
 - A modern browser with `getUserMedia` support (Chrome, Chromium, Firefox, Edge, Safari).
 - A webcam.
 - Linux or macOS is recommended (the terminal uses ANSI escape codes; Windows Terminal
