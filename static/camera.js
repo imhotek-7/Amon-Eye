@@ -41,6 +41,35 @@ function setCaptureStatus(message) {
     captureStatus.textContent = message;
 }
 
+// Show a visible camera notice even when the template has no status element.
+function showCameraNotice(message) {
+    // Reuse the existing notice when it was already created.
+    let notice = document.getElementById("cameraNotice");
+    // Create the notice on first use.
+    if (!notice) {
+        // Create a div element for the notice.
+        notice = document.createElement("div");
+        // Give it a stable id so later calls update the same box.
+        notice.id = "cameraNotice";
+        // Style it inline so it works on any template without its stylesheet.
+        notice.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;max-width:min(92vw,680px);padding:12px 16px;border:1px solid #ff4d5c;border-radius:10px;background:#1a0d10;color:#f4f4f7;font:14px/1.5 system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.45);";
+        // Add the notice to the page once the body exists.
+        if (document.body) document.body.appendChild(notice);
+    }
+    // Write the explanation text.
+    notice.textContent = message;
+    // Make sure the notice is visible.
+    notice.style.display = "block";
+}
+
+// Hide the camera notice once the camera is active.
+function hideCameraNotice() {
+    // Look for an existing notice.
+    const notice = document.getElementById("cameraNotice");
+    // Hide it only when it exists.
+    if (notice) notice.style.display = "none";
+}
+
 // Ask the local server which mode is active and its live stream settings.
 function fetchMode() {
     return fetch("/api/mode")
@@ -309,7 +338,7 @@ async function startCamera() {
 
     try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            throw new Error("Camera needs a secure page — use http://127.0.0.1 on this PC or the HTTPS tunnel link on a phone");
+            throw new Error("Camera needs a secure page — open https://… on this device (enable HTTPS with [8] in the Amon-Eye menu), or http://127.0.0.1 on this PC");
         }
 
         // Ask the local server which mode is active before starting anything.
@@ -334,6 +363,8 @@ async function startCamera() {
                 : "Camera active — click “Stop” to turn it off.",
             "ok"
         );
+        // Hide any previous camera error notice.
+        hideCameraNotice();
 
         // Start the correct loop for the active mode.
         if (mode === "video") {
@@ -349,6 +380,8 @@ async function startCamera() {
         if (startBtn) startBtn.disabled = false;
         if (stopBtn) stopBtn.disabled = true;
         setStatus("Unable to access the camera: " + error.name + " — " + error.message, "error");
+        // Show the error on the page too, so a failed camera is never silent.
+        showCameraNotice("Camera unavailable — " + error.message);
     }
 }
 

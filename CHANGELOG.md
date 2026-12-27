@@ -19,6 +19,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `sudo ufw allow <port>/tcp` command to run.
 - Smoke tests for the default LAN binding, bind address switching and LAN IP detection.
 - README section on LAN and Internet access (tunnels, firewall, secure-context rules).
+- Optional self-signed **HTTPS mode** (menu `[8]`, `HTTPS_ENABLED`): generates
+  `certs/cert.pem` and `certs/key.pem` with `openssl` (SAN covers `localhost`, `127.0.0.1`,
+  every detected LAN IP and the hostname), serves Flask over TLS and prints `https://` links.
+  This makes the `getUserMedia` camera prompt appear on another device (victim PC) on the
+  LAN, with a one-time browser certificate warning.
+- Visible on-page notice (`#cameraNotice`) when the camera cannot start, even in templates
+  without a `status` element; clearer secure-context error message in `camera.js`.
+- HTTPS smoke test generating and loading the certificate/key pair.
 
 ### Changed
 
@@ -27,6 +35,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The startup screen no longer shows the `[boot]`/`[core]` loading progress bars; the
   banner reveal, light sweep and menu reveal are kept.
 - Clearer camera error message when the page is not a secure context.
+- The default template served on `/` is again **Default - Hacking Environment** (not the
+  Christmas preset).
 
 ### Fixed
 

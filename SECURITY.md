@@ -31,9 +31,12 @@ The following are known and intentional for a local lab tool:
 - **No web authentication.** Anyone who can reach the server can open `/`, `/live`, post
   frames or control video recording. With the default `0.0.0.0` binding, that includes
   every device on the same LAN; use `[7]` → `127.0.0.1` when you do not need LAN access.
-- **No HTTPS.** Browsers only allow camera capture (`getUserMedia`) on secure origins, so
-  a phone must open the page through an HTTPS tunnel or reverse proxy. Use a tunnel that
-  terminates TLS (Cloudflare Tunnel, Serveo, ngrok) if encryption is needed.
+- **No HTTPS by default.** Browsers only allow camera capture (`getUserMedia`) on secure
+  origins, so another device (victim PC or phone) must open the page over HTTPS. Menu `[8]`
+  enables an optional self-signed HTTPS server (`certs/cert.pem`, `certs/key.pem`); the
+  browser shows a certificate warning once per device. The self-signed certificate is for
+  local labs only (private key kept in Git-ignored `certs/key.pem`, mode `600`). A tunnel
+  (Cloudflare Tunnel, Serveo, ngrok) provides a publicly trusted certificate instead.
 - **No request size limit.** Large uploads are accepted by Flask defaults.
 - **Live stream in memory only.** Frames are not written to disk in live mode.
 - **Approximate visitor data.** IP headers and the User-Agent are spoofable, and the
