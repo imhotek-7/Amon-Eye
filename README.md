@@ -646,10 +646,12 @@ Amon-Eye/
 ├── .tools/                     # cloudflared/ngrok downloaded on first WAN use (Git-ignored)
 ├── static/
 │   ├── camera.js               # Camera capture logic for the three modes
+│   ├── logo.svg                # Eye of Horus + "Amon-Eye" wordmark (white + red)
+│   ├── eye.svg                 # Eye of Horus favicon
 │   ├── style.css               # Shared styles (camera page, live viewer)
 │   └── site.js                 # Legacy unused script
 ├── templates/
-│   ├── index.html              # Page served on / (currently the Christmas preset)
+│   ├── index.html              # Page served on / (default showcase preset)
 │   ├── live.html               # Live viewer page (/live)
 │   └── presets/
 │       ├── default.html

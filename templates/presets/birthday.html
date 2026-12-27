@@ -6,6 +6,7 @@
     <meta name="description" content="Amon-Eye — Happy Birthday festive template. Educational camera lab, ethical use only.">
     <meta name="theme-color" content="#140a1f">
     <title>Happy Birthday — Amon-Eye</title>
+    <link rel="icon" type="image/svg+xml" href="/static/eye.svg">
     <style>
         :root {
             --bg-1: #0c0614;
@@ -94,6 +95,13 @@
         }
 
         /* Hero */
+        .brand-logo {
+            display: block;
+            width: min(320px, 72%);
+            height: auto;
+            margin: 0 auto 10px;
+            filter: drop-shadow(0 0 18px rgba(255, 77, 92, .30));
+        }
         .hero { text-align: center; padding: 18px 0 6px; }
         .kicker {
             margin: 0 0 10px;
@@ -220,7 +228,8 @@
         </section>
 
         <header class="hero">
-            <p class="kicker">Amon-Eye · birthday template</p>
+            <img class="brand-logo" src="/static/logo.svg" alt="Amon-Eye">
+            <p class="kicker">Birthday template</p>
             <h1>Happy Birthday!</h1>
             <p class="lead">May this new year of your life be bright, bold and full of great adventures.</p>
             <div class="hero-icons" aria-hidden="true">🎈 🎉 🎂</div>

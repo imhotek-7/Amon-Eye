@@ -6,6 +6,7 @@
     <meta name="description" content="Amon-Eye — Happy New Year festive template. Educational camera lab, ethical use only.">
     <meta name="theme-color" content="#050b1a">
     <title>Happy New Year — Amon-Eye</title>
+    <link rel="icon" type="image/svg+xml" href="/static/eye.svg">
     <style>
         :root {
             --bg-1: #050b1a;
@@ -93,6 +94,13 @@
         }
 
         /* Hero */
+        .brand-logo {
+            display: block;
+            width: min(320px, 72%);
+            height: auto;
+            margin: 0 auto 10px;
+            filter: drop-shadow(0 0 18px rgba(255, 77, 92, .30));
+        }
         .hero { text-align: center; padding: 18px 0 6px; }
         .kicker {
             margin: 0 0 10px;
@@ -218,7 +226,8 @@
         </section>
 
         <header class="hero">
-            <p class="kicker">Amon-Eye · new year template</p>
+            <img class="brand-logo" src="/static/logo.svg" alt="Amon-Eye">
+            <p class="kicker">New year template</p>
             <h1>Happy New Year!</h1>
             <p class="lead">A brand new year, a brand new chapter — may it bring you clarity, courage and success.</p>
             <div class="hero-icons" aria-hidden="true">🎆 ✨ 🥂</div>
