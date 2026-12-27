@@ -49,11 +49,11 @@ page and a live viewer page.
 
 Amon-Eye is a small, self-contained lab for learning how browser camera access works:
 
-- a **terminal menu** to choose the mode, port, bind address, capture folder and showcase
-  template;
-- a **Flask server** that listens on `0.0.0.0` by default (reachable from this machine, from
-  phones on the same LAN and through tunnels) and can be switched to `127.0.0.1` local-only
-  with menu `[7]`;
+- a **terminal menu** to start the server on the LAN or WAN, choose the capture mode, port,
+  capture folder and showcase template;
+- a **Flask server** started with `[1] Start server on LAN` on `0.0.0.0` (localhost and LAN)
+  or with `[2] Start server on WAN` on `127.0.0.1` behind an automatic cloudflared/ngrok
+  tunnel;
 - a **camera page** that requests camera access with `getUserMedia` and sends frames
   according to the active mode;
 - **HTTPS on by default** with a self-signed certificate (generated with `openssl`, toggle
@@ -63,11 +63,11 @@ Amon-Eye is a small, self-contained lab for learning how browser camera access w
 
 Captures stay on your machine: they are written to the local `captures/` folder (or kept in
 memory for the live mode), and the terminal prints a clean, readable log of what happens.
-The default LAN binding only exposes the web pages to devices that can reach your machine;
-there is **no login**, so anyone on your network can open them while the server runs. Switch
-to `127.0.0.1` with `[7]` for local-only use. The only external request is the optional
-approximate IP geolocation lookup (`ip-api.com`) printed in the terminal when a page is
-opened.
+The LAN server exposes the web pages to devices that can reach your machine; there is
+**no login**, so anyone on your network can open them while the server runs. The WAN server
+keeps Flask on `127.0.0.1` and only exposes the public tunnel link you share. External
+requests are the optional approximate IP geolocation lookup (`ip-api.com`) and the automatic
+official download of cloudflared/ngrok into `.tools/` when a tunnel client is missing.
 
 The project is intentionally small and heavily commented, so it can be read and understood
 by learners.
@@ -80,9 +80,10 @@ by learners.
 - **Built-in templates**: default showcase, Christmas, Birthday and New Year — plus import
   of your own HTML page with automatic injection of the ethical disclaimer and camera
   harness.
-- **LAN and tunnel friendly**: binds `0.0.0.0` by default, prints the LAN links to use on
-  other devices, and works behind Cloudflare Tunnel / ngrok (see
-  [Network access](#network-access-lan-and-internet)).
+- **LAN and WAN server options**: `[1] Start server on LAN` binds `0.0.0.0` and prints the
+  LAN links; `[2] Start server on WAN` keeps a localhost server active, launches
+  `cloudflared` or `ngrok` automatically and shows the generated public `https://` link (see
+  [WAN mode](#wan-mode-built-in-tunnel)).
 - **HTTPS enabled by default** (`[8]` toggles it off): generates a self-signed certificate
   covering `localhost` and the detected LAN IPs, serves the app over `https://` so camera
   prompts work on victim PCs and phones, and warns when `ufw` blocks the port. Falls back to
@@ -98,7 +99,7 @@ by learners.
 
 ## Capture modes
 
-Choosing **[1] Start server** opens a mode submenu:
+Choosing **[1] Start server on LAN** (or **[2] Start server on WAN**) opens a mode submenu:
 
 | Mode | Menu | What happens | Output |
 |---|---|---|---|
@@ -181,12 +182,14 @@ A few implementation notes:
   supports them too).
 - **`openssl`** (preinstalled on Arch and Kali) to generate the default self-signed HTTPS
   certificate. Without it Amon-Eye warns and falls back to plain HTTP.
-- **`cloudflared`** for the recommended public HTTPS tunnel. **Kali does not ship it**, so
-  install it once (see [Installation](#installation)).
-- **`ngrok`** (optional tunnel alternative): needs a free account and an authtoken; see
-  [Installation](#installation).
-- **Serveo is not recommended**: the free SSH relay is frequently down or blocked; use
-  `cloudflared` (no account) or `ngrok`.
+- **`cloudflared`** for the recommended public HTTPS tunnel. **Kali does not ship it**, but
+  Amon-Eye downloads the official binary automatically into `.tools/` on the first WAN use
+  (no manual install needed; `pip` alone cannot install standalone binaries).
+- **`ngrok`** (optional tunnel alternative): also downloaded automatically into `.tools/`;
+  needs a free account and an authtoken that Amon-Eye asks for and saves with
+  `ngrok config add-authtoken`.
+- **Serveo is not recommended**: the free SSH relay is frequently down or blocked; the WAN
+  menu uses `cloudflared` (no account) or `ngrok`.
 - Node.js is only needed to run the optional JavaScript syntax check.
 
 > `getUserMedia` requires a secure context. `https://` pages are accepted by browsers
@@ -215,11 +218,27 @@ sudo pacman -S python-flask cloudflared
 
 ### External tools: HTTPS certificate and public tunnel
 
-`openssl` generates the default self-signed HTTPS certificate. `cloudflared` provides the
-public HTTPS tunnel **and is not installed by default on Kali**, so install it once:
+`pip install -r requirements.txt` installs **Flask only**: `cloudflared` and `ngrok` are
+standalone Go binaries, not Python packages, so pip cannot install them. Amon-Eye handles
+this for you:
+
+- when you choose `[2] Start server on WAN` → `cloudflared` or `ngrok`, Amon-Eye checks
+  `PATH` and `.tools/`; if the client is missing it downloads the **official binary** from
+  Cloudflare or ngrok into `.tools/` (Git-ignored) with a progress bar, makes it executable
+  and starts it;
+- to pre-download both clients right after installation, run once:
 
 ```bash
-# Arch Linux: Flask, OpenSSL certificate tool and cloudflared
+python3 Amon-Eye.py --install-tools
+```
+
+`openssl` (preinstalled on Arch and Kali) generates the default self-signed HTTPS
+certificate; without it Amon-Eye warns and falls back to plain HTTP.
+
+Manual installation remains possible if you prefer a system-wide client (optional):
+
+```bash
+# Arch Linux
 sudo pacman -S python-flask openssl cloudflared
 
 # Kali / Debian: OpenSSL certificate tool
@@ -231,25 +250,9 @@ sudo dpkg -i /tmp/cloudflared.deb
 cloudflared --version
 ```
 
-On Kali, Cloudflare's apt repository also works (see the
-[official download page](https://github.com/cloudflare/cloudflared#installing-cloudflared)):
-`https://pkg.cloudflare.com/`. Verify the installation with `cloudflared --version`.
-
-`ngrok` is an optional alternative tunnel, but it requires a free ngrok account and an
-authtoken (copy your token from <https://dashboard.ngrok.com/get-started/setup/linux>):
-
-```bash
-# Kali / Debian x86_64: install the ngrok v3 agent
-curl -L -o /tmp/ngrok.tgz https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz
-sudo tar -xzf /tmp/ngrok.tgz -C /usr/local/bin ngrok
-sudo chmod +x /usr/local/bin/ngrok
-ngrok config add-authtoken <YOUR_NGROK_AUTHTOKEN>
-ngrok --version
-```
-
-The startup tip automatically detects which tunnel client is installed: it shows the
-`cloudflared` command when `cloudflared` is available, the `ngrok` command when only `ngrok`
-is installed, and an install hint when neither is present.
+For `ngrok`, create a free account, copy your authtoken from
+<https://dashboard.ngrok.com/get-started/setup/linux>; the WAN menu asks for it at runtime
+(`Enter your auth-token:`) and runs `ngrok config add-authtoken <token>` for you.
 
 ## Usage
 
@@ -260,13 +263,13 @@ python3 Amon-Eye.py
 The terminal displays the animated banner and the main menu:
 
 ```text
-[1] Start server (https://127.0.0.1:3333 - LAN on)
-[2] List captures
-[3] Change port (current: 3333)
-[4] Change capture directory (current: captures)
-[5] Change template (current: Default - Hacking Environment)
-[6] Import template (your own index.html)
-[7] Change bind address (current: 0.0.0.0 - LAN)
+[1] Start server on LAN (https://127.0.0.1:3333 + LAN links)
+[2] Start server on WAN (cloudflared / ngrok public link)
+[3] List captures
+[4] Change port (current: 3333)
+[5] Change capture directory (current: captures)
+[6] Change template (current: Default - Hacking Environment)
+[7] Import template (your own index.html)
 [8] Toggle HTTPS (current: on - self-signed, needed for camera on other devices)
 [a] About
 [0] Exit
@@ -276,21 +279,23 @@ The terminal displays the animated banner and the main menu:
 
 | Option | Description |
 |---|---|
-| `1` | Choose a capture mode, then start the Flask server. Press `Ctrl+C` to stop the server and return to the menu. |
-| `2` | List the latest `.jpg`, `.webm` and `.mp4` files in the capture folder (last 10, sorted by name). |
-| `3` | Change the server port (1024–65535). |
-| `4` | Change the capture directory (`~` is expanded and the folder is created if needed). |
-| `5` | Apply one of the built-in templates to `templates/index.html`. |
-| `6` | Import your own `.html` file as the camera page. The ethical disclaimer and the camera harness are added automatically if missing. |
-| `7` | Change the bind address: `0.0.0.0` (LAN, default) or `127.0.0.1` (this machine only). |
+| `1` | **Start server on LAN**: choose a capture mode, then start Flask on `0.0.0.0` (localhost + LAN links). Press `Ctrl+C` to stop. |
+| `2` | **Start server on WAN**: choose `cloudflared` or `ngrok`, then a capture mode. Amon-Eye starts a localhost server on `127.0.0.1`, launches the tunnel automatically and prints the generated `https://…` public link. Press `Ctrl+C` to stop the tunnel and the local server together. |
+| `3` | List the latest `.jpg`, `.webm` and `.mp4` files in the capture folder (last 10, sorted by name). |
+| `4` | Change the server port (1024–65535). |
+| `5` | Change the capture directory (`~` is expanded and the folder is created if needed). |
+| `6` | Apply one of the built-in templates to `templates/index.html`. |
+| `7` | Import your own `.html` file as the camera page. The ethical disclaimer and the camera harness are added automatically if missing. |
 | `8` | Toggle the self-signed HTTPS server (on by default). HTTPS generates a fresh certificate covering `localhost` and the LAN IPs in `certs/` with `openssl`; disabling it switches to plain HTTP (local-only camera prompts). |
 | `a` | Show the About section and social links. |
 | `0` | Exit. |
 
 ### Starting a session
 
+#### LAN mode (`[1] Start server on LAN`)
+
 1. Run `python3 Amon-Eye.py`.
-2. Press `1`, then choose a mode:
+2. Press `1`, then choose a capture mode:
    - `1` — Image capture
    - `2` — Video recording
    - `3` — Live stream
@@ -298,13 +303,31 @@ The terminal displays the animated banner and the main menu:
    `https://<LAN-IP>:3333/` on a phone or victim PC) and allow camera access. The browser
    warns about the self-signed certificate once: click **Advanced → Proceed** (Chrome,
    Chromium, Brave, Edge) or **Accept the Risk and Continue** (Firefox). Never use
-   `127.0.0.1` on another device — it always means *that device itself*. See
-   [Camera prompt on another device](#camera-prompt-on-another-device-victim-pc-phone).
-   If you disabled HTTPS with `[8]`, use `http://127.0.0.1:3333/` on this machine only.
+   `127.0.0.1` on another device — it always means *that device itself*.
 4. For the live mode, also open `https://127.0.0.1:3333/live` in another tab (or share
-   `https://<LAN-IP>:3333/live` on the same Wi-Fi, or the tunnel URL + `/live`). Keep the
-   camera page open on the device being filmed.
+   `https://<LAN-IP>:3333/live` on the same Wi-Fi). Keep the camera page open on the device
+   being filmed.
 5. Press `Ctrl+C` in the terminal to stop the server.
+
+#### WAN mode (`[2] Start server on WAN`)
+
+1. Press `2`, then choose the tunnel:
+   - `1` — `cloudflared` (no account, quick `https://….trycloudflare.com` link);
+   - `2` — `ngrok` (Amon-Eye asks `Enter your auth-token:` and saves it with
+     `ngrok config add-authtoken` in the background).
+   - `0` — Back.
+2. Choose the capture mode (`1` image, `2` video, `3` live).
+3. If the client is missing, Amon-Eye downloads the official binary once into `.tools/`
+   (with a progress bar). For ngrok, paste your free authtoken when prompted (input hidden).
+4. Amon-Eye starts the local Flask server on `127.0.0.1:3333` (HTTPS by default), waits for
+   it to be active, launches the tunnel, and prints:
+   - `[ok] Local server active -> https://127.0.0.1:3333/`
+   - `[ok] Public link  -> https://…/`
+   - `[ok] Live viewer  -> https://…/live`
+5. Open the **Public link** on any device (victim PC, phone, remote). The tunnel provides a
+   trusted HTTPS certificate, so no self-signed warning appears on that public link.
+6. Press `Ctrl+C` to stop both the tunnel and the localhost server; the port is freed
+   immediately.
 
 Captured files are written to `captures/`:
 
@@ -315,7 +338,7 @@ ls -lh captures/
 ## Templates
 
 The page served on `/` is always `templates/index.html`. Built-in presets live in
-`templates/presets/` and are copied to `templates/index.html` when selected with `[5]`:
+`templates/presets/` and are copied to `templates/index.html` when selected with `[6]`:
 
 | # | Preset | Description |
 |---|---|---|
@@ -377,8 +400,10 @@ On a slow tunnel or Wi-Fi, lower `LIVE_QUALITY` (e.g. `0.45`), reduce the dimens
 
 ## Network access (LAN and Internet)
 
-By default Amon-Eye binds to `0.0.0.0`, which listens on **every network interface** of the
-machine: loopback, Wi-Fi/Ethernet and VPN. The startup screen prints the links to use:
+Amon-Eye has two server options:
+
+- **`[1] Start server on LAN`** binds to `0.0.0.0`, which listens on **every network
+  interface** of the machine: loopback, Wi-Fi/Ethernet and VPN. The startup screen prints:
 
 ```text
 [ok] Amon-Eye online  -> https://127.0.0.1:3333/
@@ -386,6 +411,29 @@ machine: loopback, Wi-Fi/Ethernet and VPN. The startup screen prints the links t
 [ok] LAN (same Wi-Fi) -> https://192.168.1.20:3333/
 [!] LAN exposure is on: anyone on your network can open this page and /live (no login).
 ```
+
+- **`[2] Start server on WAN`** binds the local Flask server to `127.0.0.1` only (it stays
+  active on localhost for the tunnel) and exposes it through the tunnel you choose.
+
+### WAN mode (built-in tunnel)
+
+`[2] Start server on WAN` → `cloudflared` or `ngrok` handles everything in one session:
+
+- **Cloudflared**: runs `cloudflared tunnel --url https://127.0.0.1:3333 --protocol http2
+  --no-tls-verify` (HTTP target if you disabled HTTPS with `[8]`) and extracts the generated
+  `https://….trycloudflare.com` link from its output.
+- **Ngrok**: asks `Enter your auth-token:` (hidden input), saves it in the background with
+  `ngrok config add-authtoken <token>`, then runs `ngrok http https://127.0.0.1:3333
+  --log=stdout --log-format=logfmt --upstream-tls-verify=false` and extracts the generated
+  `https://….ngrok-free.dev` (or `.ngrok.app`) link.
+- **Missing clients are downloaded automatically** from the official sources into `.tools/`
+  (no `pip` package exists for these Go binaries, and Kali does not ship `cloudflared`).
+  Use `python3 Amon-Eye.py --install-tools` to pre-download both before starting.
+- Both the local server and the tunnel run until you press `Ctrl+C`; both are then stopped
+  and the port is released. The local server is verified active before the tunnel starts, so
+  the public link never points to a dead localhost.
+- The public link uses the tunnel's trusted HTTPS certificate (no self-signed warning for
+  visitors); the `[!]` notice reminds you that it has **no login**.
 
 ### Camera prompt on another device (victim PC / phone)
 
@@ -402,8 +450,7 @@ page now shows a red notice at the bottom explaining this. Two ways to get the r
    certificate valid for `localhost`, `127.0.0.1` and every detected LAN IP is generated in
    `certs/` each time the server starts. If you previously turned it off, press `[8]` to
    enable it again.
-3. Make sure `[7]` is on `0.0.0.0 - LAN`, then start the server with `[1]`. The printed
-   links start with `https://`.
+3. Start the server with `[1] Start server on LAN`. The printed links start with `https://`.
 4. On the victim PC, open the printed **LAN** link, for example
    `https://192.168.1.20:3333/` (or `https://10.225.10.1:3333/` on a phone hotspot).
 5. The browser warns about the self-signed certificate: click **Advanced → Proceed** (Chrome
@@ -421,16 +468,14 @@ page now shows a red notice at the bottom explaining this. Two ways to get the r
 > On a phone, some mobile browsers are stricter with self-signed certificates even after
 > "Proceed". In that case use Option B (HTTPS tunnel with a valid certificate).
 
-**Option B — HTTPS tunnel (valid certificate):**
+**Option B — WAN mode (`[2] Start server on WAN`):**
 
-Install `cloudflared` first if needed (Kali does not include it — see
-[Installation](#installation)), then run
-`cloudflared tunnel --url https://127.0.0.1:3333 --protocol http2 --no-tls-verify` on the
-machine running Amon-Eye, then open the generated `https://….trycloudflare.com/` URL on the
-victim device. If you disabled HTTPS with `[8]`, drop `https://` and `--no-tls-verify`:
-`cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2`. `ngrok http
-https://127.0.0.1:3333` works too once your authtoken is configured.
-See [From the Internet with a tunnel](#from-the-internet-with-a-tunnel).
+The easiest path: press `[2]`, choose `cloudflared` (no account) or `ngrok` (authtoken
+prompted), choose the capture mode, and open the printed **Public link** on the victim
+device. Amon-Eye starts the localhost server and the tunnel automatically, downloads the
+client into `.tools/` if missing, and stops both with `Ctrl+C`. See
+[WAN mode](#wan-mode-built-in-tunnel). Manual tunnel commands are still documented in
+[From the Internet with a tunnel](#from-the-internet-with-a-tunnel).
 
 **Option C — Chrome flag (plain HTTP, test only):**
 
@@ -472,9 +517,10 @@ relaunch the browser. Then the HTTP link can prompt for the camera too.
   or use an HTTPS tunnel. A phone can *watch* `/live` over plain HTTP once the firewall
   allows the port, but to *use its camera* on `/` it must open the page through HTTPS.
 
-### From the Internet with a tunnel
+### From the Internet with a tunnel (manual alternative)
 
-Start Amon-Eye (`[1]`), then in a second terminal point a tunnel at the local port:
+The built-in WAN option (`[2]`) does this automatically. To run a tunnel manually, start
+Amon-Eye with `[1] Start server on LAN` and use a second terminal:
 
 ```bash
 # Cloudflare Tunnel (no account for a quick tunnel; install cloudflared first on Kali)
@@ -485,9 +531,10 @@ cloudflared tunnel --url https://127.0.0.1:3333 --protocol http2 --no-tls-verify
 ngrok http https://127.0.0.1:3333
 ```
 
-> Kali does not ship `cloudflared` by default; see [Installation](#installation) for the
-> one-time install. If you disabled HTTPS with `[8]` (or Amon-Eye fell back to HTTP because
-> `openssl` is missing), target the plain HTTP server instead:
+> Amon-Eye downloads `cloudflared`/`ngrok` automatically into `.tools/` when you use the
+> WAN menu; for a manual install see [Installation](#installation). If you disabled HTTPS
+> with `[8]` (or Amon-Eye fell back to HTTP because `openssl` is missing), target the plain
+> HTTP server instead:
 > `cloudflared tunnel --url http://127.0.0.1:3333 --protocol http2` or
 > `ngrok http 127.0.0.1:3333`.
 >
@@ -504,8 +551,8 @@ Use the public `https://…` URL printed by the tunnel:
 - camera page: `https://<tunnel-url>/` (works on phones because the tunnel provides HTTPS);
 - live viewer: `https://<tunnel-url>/live`;
 - keep `https://127.0.0.1:3333` (`--no-tls-verify`) as the tunnel target while HTTPS is on;
-  the tunnel itself provides a publicly trusted certificate. The default `0.0.0.0` binding is
-  fine for tunnels too; `127.0.0.1` also works for local tunnels.
+  the tunnel itself provides a publicly trusted certificate. The built-in WAN mode binds the
+  local server to `127.0.0.1` and stops both on `Ctrl+C`.
 
 Troubleshooting:
 
@@ -523,25 +570,27 @@ Troubleshooting:
   `--no-tls-verify` for cloudflared while HTTPS is on, `http://127.0.0.1:3333` if you
   disabled `[8]`). For ngrok, use `ngrok http https://127.0.0.1:3333` while HTTPS is on and
   `ngrok http 127.0.0.1:3333` when it is off; add `--upstream-tls-verify=false` if ngrok
-  complains about the self-signed certificate. A tunnel in Docker or on another machine needs
-  the default `0.0.0.0` binding (`[7]`) to reach Amon-Eye.
+  complains about the self-signed certificate. A manual tunnel in Docker or on another
+  machine needs a LAN-bound server (`[1]`).
 - A tunnel is a public URL with **no authentication**: anyone with the link can open `/`,
   `/live` and send frames. Share it only with people who consented, stop the tunnel when
-  done, and prefer `[7]` → `127.0.0.1` for solo local sessions.
+  done, and use WAN mode (localhost-only server) or `[1]` only when needed.
 
 ## Configuration
 
 | Setting | Location | Default |
 |---|---|---|
 | Server mode | `MODE` in `Amon-Eye.py` | `"images"` |
-| Port | `PORT` in `Amon-Eye.py` (or menu `[3]`) | `3333` |
-| Bind address | `BIND_HOST` in `Amon-Eye.py` (or menu `[7]`) | `0.0.0.0` (LAN) |
+| Port | `PORT` in `Amon-Eye.py` (or menu `[4]`) | `3333` |
+| LAN bind address | `BIND_HOST` in `Amon-Eye.py` (`[1] Start server on LAN`) | `0.0.0.0` |
+| WAN local address | `WAN_LOCAL_HOST` in `Amon-Eye.py` (`[2] Start server on WAN`) | `127.0.0.1` |
+| Auto-downloaded tunnel tools | `TOOLS_DIR` in `Amon-Eye.py` | `.tools/` (Git-ignored) |
 | HTTPS (self-signed) | `HTTPS_ENABLED` in `Amon-Eye.py` (or menu `[8]`) | `True` |
 | Certificate files | `CERT_DIR`, `CERT_FILE`, `KEY_FILE` in `Amon-Eye.py` | `certs/cert.pem`, `certs/key.pem` |
-| Capture folder | `CAPTURE_DIR` in `Amon-Eye.py` (or menu `[4]`) | `captures` |
+| Capture folder | `CAPTURE_DIR` in `Amon-Eye.py` (or menu `[5]`) | `captures` |
 | Social links | `YOUTUBE_URL`, `WHATSAPP_URL`, `DISCORD_URL` in `Amon-Eye.py` | — |
 | Templates | `templates/presets/` | 4 presets |
-| Served page | `templates/index.html` | Merry Christmas preset |
+| Served page | `templates/index.html` | Default - Hacking Environment preset |
 
 ## HTTP API
 
@@ -587,6 +636,7 @@ Amon-Eye/
 │   └── banner.svg              # README banner
 ├── captures/                   # Local captures (Git-ignored, except .gitkeep)
 ├── certs/                      # Generated self-signed HTTPS cert/key (Git-ignored)
+├── .tools/                     # cloudflared/ngrok downloaded on first WAN use (Git-ignored)
 ├── static/
 │   ├── camera.js               # Camera capture logic for the three modes
 │   ├── style.css               # Shared styles (camera page, live viewer)
@@ -629,7 +679,8 @@ Amon-Eye is a **local educational tool**, not a hardened server. Important point
 
 - The server listens on `0.0.0.0` (LAN) by default and has **no authentication**. Anyone on
   the same network can open `/`, `/live`, watch the stream or post data while it runs.
-  Choose `[7]` → `127.0.0.1` to stay local-only.
+  Use `[2] Start server on WAN` (localhost-only Flask + tunnel) when you do not want to
+  expose the page on the LAN.
 - If you expose it through a tunnel, anyone with the link can do the same from anywhere.
   Put an authentication layer in front of it if needed, and stop the tunnel after use.
 - On plain HTTP LAN pages, browsers block camera access (`getUserMedia` needs HTTPS or

@@ -20,6 +20,8 @@ env/
 
 # Logs and local files
 *.log
+# Tunnel binaries auto-downloaded on first WAN use
+.tools/
 Amon-Eye-private/
 
 # Editors and IDEs

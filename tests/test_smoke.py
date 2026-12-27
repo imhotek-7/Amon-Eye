@@ -2,14 +2,20 @@
 
 # Import base64 to build and decode frame chunks in tests.
 import base64
+# Import contextlib to capture terminal output in menu tests.
+import contextlib
 # Import importlib.util to load the hyphenated Amon-Eye.py file as a module.
 import importlib.util
+# Import io to capture printed menu text in tests.
+import io
 # Import os to inspect files written by the server.
 import os
 # Import shutil to check whether the openssl binary is available.
 import shutil
 # Import ssl to validate the generated certificate and key pair.
 import ssl
+# Import subprocess to build a TimeoutExpired exception in the ngrok timeout test.
+import subprocess
 # Import tempfile to isolate every test in its own capture folder.
 import tempfile
 # Import unittest to define standard test cases.
@@ -217,26 +223,18 @@ class AmonEyeSmokeTests(unittest.TestCase):
         # The chunk must contain the stored JPEG bytes.
         self.assertIn(b"\xff\xd8STREAM", chunk)
 
-    # Check that binding defaults to the LAN and can be switched to local only.
-    def test_bind_host_defaults_to_lan_and_can_change(self):
-        # The default bind address must expose the server to the local network.
+    # Check that LAN and WAN bind addresses are defined as expected.
+    def test_bind_hosts_for_lan_and_wan(self):
+        # The LAN server must expose the server on every interface.
         self.assertEqual(self.mod.BIND_HOST, "0.0.0.0")
         # LAN exposure must be reported as active for the wildcard address.
         self.assertTrue(self.mod.is_lan_exposed())
-        # Simulate the user typing 127.0.0.1 in the bind address prompt.
-        with mock.patch("builtins.input", return_value="127.0.0.1"):
-            # Run the bind address change handler.
-            self.mod.change_bind_host()
-        # The bind address must now be local only.
-        self.assertEqual(self.mod.BIND_HOST, "127.0.0.1")
-        # LAN exposure must be reported as inactive.
+        # The WAN local server must stay on loopback so only the tunnel reaches it.
+        self.assertEqual(self.mod.WAN_LOCAL_HOST, "127.0.0.1")
+        # Switching BIND_HOST to loopback must report local-only mode.
+        self.mod.BIND_HOST = "127.0.0.1"
+        # Loopback must not be considered LAN exposed.
         self.assertFalse(self.mod.is_lan_exposed())
-        # Simulate an unsupported bind address entry.
-        with mock.patch("builtins.input", return_value="192.168.1.50"):
-            # Run the handler again; the unsupported value must be rejected.
-            self.mod.change_bind_host()
-        # The previous bind address must be kept.
-        self.assertEqual(self.mod.BIND_HOST, "127.0.0.1")
 
     # Check that LAN address detection returns a clean list of IPv4 addresses.
     def test_lan_ip_detection(self):
@@ -258,16 +256,146 @@ class AmonEyeSmokeTests(unittest.TestCase):
         # The firewall check must return a boolean on every system.
         self.assertIsInstance(self.mod.ufw_port_looks_blocked(3333), bool)
 
-    # Check that the startup tunnel tip always names the local target and a supported client.
-    def test_tunnel_tip_builds_local_target(self):
-        # Ask for the tip using the current module settings.
-        tip = self.mod.tunnel_tip()
-        # The tip must be a non-empty string.
-        self.assertIsInstance(tip, str)
-        # The tip must point the tunnel at the local server port.
-        self.assertIn(f"127.0.0.1:{self.mod.PORT}", tip)
-        # The tip must mention cloudflared or ngrok so the user knows what to install or run.
-        self.assertTrue("cloudflared" in tip or "ngrok" in tip)
+    # Check that the main menu shows separate LAN and WAN server options.
+    def test_menu_lists_lan_and_wan_options(self):
+        # Capture everything printed by the menu.
+        output = io.StringIO()
+        # Run the menu while redirecting stdout into the buffer.
+        with contextlib.redirect_stdout(output):
+            # Print the menu without waiting for input.
+            self.mod.show_menu()
+        # Read the captured text.
+        text = output.getvalue()
+        # The first option must start the server on the LAN.
+        self.assertIn("[1]", text)
+        # Check the LAN label.
+        self.assertIn("Start server on LAN", text)
+        # The second option must start the server on the WAN.
+        self.assertIn("[2]", text)
+        # Check the WAN label.
+        self.assertIn("Start server on WAN", text)
+        # The old bind-address option must be gone from the menu.
+        self.assertNotIn("Change bind address", text)
+
+    # Check the WAN tunnel submenu accepts cloudflared, ngrok and cancellation.
+    def test_choose_tunnel_provider(self):
+        # Choosing 1 must select cloudflared.
+        with mock.patch("builtins.input", return_value="1"):
+            # Run the submenu with a captured stdout to keep test output clean.
+            with contextlib.redirect_stdout(io.StringIO()):
+                # Ask for the provider.
+                self.assertEqual(self.mod.choose_tunnel_provider(), "cloudflared")
+        # Choosing 2 must select ngrok.
+        with mock.patch("builtins.input", return_value="2"):
+            # Run the submenu with a captured stdout.
+            with contextlib.redirect_stdout(io.StringIO()):
+                # Ask for the provider.
+                self.assertEqual(self.mod.choose_tunnel_provider(), "ngrok")
+        # Choosing 0 must cancel.
+        with mock.patch("builtins.input", return_value="0"):
+            # Run the submenu with a captured stdout.
+            with contextlib.redirect_stdout(io.StringIO()):
+                # Ask for the provider.
+                self.assertIsNone(self.mod.choose_tunnel_provider())
+
+    # Check that tunnel commands target localhost with the right scheme and flags.
+    def test_tunnel_commands_for_https_and_http(self):
+        # Build the cloudflared HTTPS command.
+        cloud_https = self.mod.tunnel_command("cloudflared", "/usr/bin/cloudflared", True, 3333)
+        # The target must use HTTPS on localhost.
+        self.assertIn("https://127.0.0.1:3333", cloud_https)
+        # cloudflared must skip the self-signed certificate check.
+        self.assertIn("--no-tls-verify", cloud_https)
+        # cloudflared must use http2 for restrictive networks.
+        self.assertIn("http2", cloud_https)
+        # Build the cloudflared HTTP command.
+        cloud_http = self.mod.tunnel_command("cloudflared", "/usr/bin/cloudflared", False, 3333)
+        # The target must use plain HTTP.
+        self.assertIn("http://127.0.0.1:3333", cloud_http)
+        # No TLS override is needed for plain HTTP.
+        self.assertNotIn("--no-tls-verify", cloud_http)
+        # Build the ngrok HTTPS command.
+        ngrok_https = self.mod.tunnel_command("ngrok", "/usr/bin/ngrok", True, 3333)
+        # The upstream must use HTTPS on localhost.
+        self.assertIn("https://127.0.0.1:3333", ngrok_https)
+        # ngrok must be told to skip self-signed upstream verification.
+        self.assertIn("--upstream-tls-verify=false", ngrok_https)
+        # The log flags must make the public URL parseable.
+        self.assertIn("--log=stdout", ngrok_https)
+        # Build the ngrok HTTP command.
+        ngrok_http = self.mod.tunnel_command("ngrok", "/usr/bin/ngrok", False, 3333)
+        # The plain HTTP upstream is a host:port target.
+        self.assertIn("127.0.0.1:3333", ngrok_http)
+        # No TLS override is needed for plain HTTP.
+        self.assertNotIn("--upstream-tls-verify=false", ngrok_http)
+
+    # Check that public URLs are parsed from cloudflared and ngrok log lines.
+    def test_extract_public_url(self):
+        # Cloudflared prints the trycloudflare URL inside box-drawing logs.
+        cloud_line = "INF |  https://my-test-tunnel.trycloudflare.com  |"
+        # The parser must extract the cloudflared URL.
+        self.assertEqual(self.mod.extract_public_url("cloudflared", cloud_line), "https://my-test-tunnel.trycloudflare.com")
+        # ngrok logfmt prints url= with a ngrok-free.dev hostname.
+        ngrok_line = 't=2026 lvl=info msg="started tunnel" url=https://ferry-vest-engraved.ngrok-free.dev'
+        # The parser must extract the ngrok URL.
+        self.assertEqual(self.mod.extract_public_url("ngrok", ngrok_line), "https://ferry-vest-engraved.ngrok-free.dev")
+        # Unrelated lines must not produce a fake URL.
+        self.assertIsNone(self.mod.extract_public_url("cloudflared", "INF starting tunnel"))
+        # Cloudflare's API hostname must be ignored in favor of the real quick-tunnel URL.
+        api_line = "INF https://api.trycloudflare.com https://real-words.trycloudflare.com"
+        # Only the random tunnel hostname must be returned.
+        self.assertEqual(self.mod.extract_public_url("cloudflared", api_line), "https://real-words.trycloudflare.com")
+
+    # Check that the ngrok auth-token is saved through ngrok config add-authtoken.
+    def test_ngrok_token_configured_in_background(self):
+        # Build a successful subprocess result.
+        done = mock.Mock(returncode=0, stdout="", stderr="")
+        # Fake the hidden token prompt and the ngrok configuration command.
+        with mock.patch("getpass.getpass", return_value="test-token-123"), mock.patch("subprocess.run", return_value=done) as runner:
+            # Configure the token through the helper.
+            self.assertTrue(self.mod.configure_ngrok_token("/usr/bin/ngrok"))
+        # ngrok must have been called with config add-authtoken and the entered token.
+        runner.assert_called_once_with(["/usr/bin/ngrok", "config", "add-authtoken", "test-token-123"], capture_output=True, text=True, timeout=30)
+        # An empty token must cancel without calling ngrok.
+        with mock.patch("getpass.getpass", return_value="   "), mock.patch("subprocess.run") as runner:
+            # Empty input must be rejected.
+            self.assertFalse(self.mod.configure_ngrok_token("/usr/bin/ngrok"))
+        # No subprocess must run for an empty token.
+        runner.assert_not_called()
+        # A failing ngrok command must report failure.
+        failed = mock.Mock(returncode=1, stdout="", stderr="invalid token")
+        with mock.patch("getpass.getpass", return_value="bad-token"), mock.patch("subprocess.run", return_value=failed):
+            # The helper must return False on a rejected token.
+            self.assertFalse(self.mod.configure_ngrok_token("/usr/bin/ngrok"))
+        # A hung configuration command must fail cleanly without echoing the token.
+        timed_out = subprocess.TimeoutExpired(["ngrok", "config", "add-authtoken", "secret-token"], 30)
+        output = io.StringIO()
+        with mock.patch("getpass.getpass", return_value="secret-token"), mock.patch("subprocess.run", side_effect=timed_out), contextlib.redirect_stdout(output):
+            # The helper must return False on timeout.
+            self.assertFalse(self.mod.configure_ngrok_token("/usr/bin/ngrok"))
+        # The secret token must not be printed in the timeout message.
+        self.assertNotIn("secret-token", output.getvalue())
+
+    # Check that tunnel clients are found in the local .tools folder when not on PATH.
+    def test_find_tunnel_tool_uses_local_tools_folder(self):
+        # Store the current tools directory and point it at the temporary folder.
+        original = self.mod.TOOLS_DIR
+        # Use a folder inside the test temporary directory.
+        self.mod.TOOLS_DIR = self.tmp.name
+        # Create a fake local cloudflared executable.
+        local_tool = os.path.join(self.tmp.name, "cloudflared")
+        # Write a minimal executable file.
+        with open(local_tool, "w", encoding="utf-8") as handle:
+            # Add a trivial shebang so the file is a valid script.
+            handle.write("#!/bin/sh\nexit 0\n")
+        # Make the fake binary executable.
+        os.chmod(local_tool, 0o755)
+        # Hide system-wide installations to force the local lookup.
+        with mock.patch("shutil.which", return_value=None):
+            # The helper must return the local binary path.
+            self.assertEqual(self.mod.find_tunnel_tool("cloudflared"), local_tool)
+        # Restore the original tools directory.
+        self.mod.TOOLS_DIR = original
 
     # Check that HTTPS is on by default and that the toggle generates a usable certificate.
     @unittest.skipUnless(shutil.which("openssl"), "openssl is required to generate certificates")

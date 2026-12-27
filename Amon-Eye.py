@@ -1,5 +1,7 @@
 # Import base64 to decode the image text sent by the browser into real bytes.
 import base64
+# Import getpass to read the ngrok auth-token without echoing it in the terminal.
+import getpass
 # Import ipaddress to detect private and local IP addresses.
 import ipaddress
 # Import json to parse the geolocation service answer.
@@ -8,21 +10,29 @@ import json
 import logging
 # Import os to create folders and build file paths.
 import os
-# Import re to find HTML tags when inserting the disclaimer or capture script.
+# Import platform to detect the CPU architecture and operating system for tool downloads.
+import platform
+# Import queue to pass tunnel log lines from the reader thread to the main loop.
+import queue
+# Import re to find HTML tags and parse public tunnel URLs.
 import re
-# Import shutil to detect which tunnel client (cloudflared or ngrok) is installed.
+# Import shutil to detect installed tools and copy downloaded files.
 import shutil
 # Import socket to detect the machine's LAN IP addresses for the startup links.
 import socket
-# Import subprocess to run openssl and create the optional self-signed HTTPS certificate.
+# Import subprocess to run openssl, tunnel clients and ngrok configuration.
 import subprocess
 # Import sys to detect a real terminal and write animation frames directly.
 import sys
-# Import threading to share the latest live frame safely between request threads.
+# Import tarfile to extract the ngrok executable from its official archive.
+import tarfile
+# Import threading to share the latest live frame and run the local server in background.
 import threading
 # Import time to add small delays for the terminal animations and the live stream.
 import time
-# Import urllib.request to ask a geolocation service about the visitor's IP.
+# Import urllib.error to catch download errors cleanly.
+import urllib.error
+# Import urllib.request to ask a geolocation service and download tunnel tools.
 import urllib.request
 # Import datetime to build unique filenames with the current date and time.
 from datetime import datetime
@@ -30,6 +40,8 @@ from datetime import datetime
 import flask.cli as flask_cli
 # Import Flask (the app), Response (streaming) and render_template / request (HTML pages and data).
 from flask import Flask, Response, render_template, request
+# Import make_server to run the local Flask app in a background thread for WAN sessions.
+from werkzeug.serving import make_server
 
 # Create the Flask application instance.
 app = Flask(__name__)
@@ -84,8 +96,16 @@ DISCORD_URL = "https://discord.gg/xQjdqTBzGs"
 
 # Default port for the local Flask server (can be changed from the menu).
 PORT = 3333
-# Bind address of the Flask server: 0.0.0.0 listens on the LAN, 127.0.0.1 stays local only.
+# Bind address of the LAN Flask server: 0.0.0.0 listens on the LAN and loopback.
 BIND_HOST = "0.0.0.0"
+# Loopback address used by the local server during WAN sessions (reached by the tunnel).
+WAN_LOCAL_HOST = "127.0.0.1"
+# Local folder that stores tunnel binaries downloaded automatically on first WAN use (Git-ignored).
+TOOLS_DIR = ".tools"
+# Map CPU architectures to the official cloudflared Linux release suffix.
+CLOUDFLARED_ARCHS = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64", "armv7l": "arm", "armv6l": "arm", "i386": "386", "i686": "386"}
+# Map CPU architectures to the official ngrok Linux tarball suffix.
+NGROK_ARCHS = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64", "armv7l": "arm", "armv6l": "arm", "i386": "386", "i686": "386"}
 # HTTPS is on by default with a self-signed certificate (needed for camera prompts on other devices); menu [8] can turn it off.
 HTTPS_ENABLED = True
 # Folder that stores the self-signed certificate and its private key (Git-ignored by *.pem).
@@ -669,20 +689,20 @@ def show_menu():
         TEXT + "[?] Choose an option:" + RESET,
         # Blank line after the question.
         "",
-        # Option 1: start the Flask server with the current port, bind address and scheme.
-        RED + "[1]" + RESET + " Start server " + MUTED + f"({url_scheme()}://127.0.0.1:{PORT} - " + ("LAN on" if is_lan_exposed() else "local only") + ")" + RESET,
-        # Option 2: list the captured images.
-        RED + "[2]" + RESET + " List captures",
-        # Option 3: change the server port.
-        RED + "[3]" + RESET + " Change port " + MUTED + f"(current: {PORT})" + RESET,
-        # Option 4: change the capture directory.
-        RED + "[4]" + RESET + " Change capture directory " + MUTED + f"(current: {CAPTURE_DIR})" + RESET,
-        # Option 5: change the showcase template from the built-in presets.
-        RED + "[5]" + RESET + " Change template " + MUTED + f"(current: {ACTIVE_TEMPLATE})" + RESET,
-        # Option 6: import the user's own index.html as the showcase template.
-        RED + "[6]" + RESET + " Import template " + MUTED + "(your own index.html)" + RESET,
-        # Option 7: switch between LAN access (0.0.0.0) and local-only access (127.0.0.1).
-        RED + "[7]" + RESET + " Change bind address " + MUTED + f"(current: {BIND_HOST} - " + ("LAN" if is_lan_exposed() else "local only") + ")" + RESET,
+        # Option 1: start the Flask server on the LAN (localhost + every LAN interface).
+        RED + "[1]" + RESET + " Start server on LAN " + MUTED + f"({url_scheme()}://127.0.0.1:{PORT} + LAN links)" + RESET,
+        # Option 2: start the localhost server and expose it through cloudflared or ngrok.
+        RED + "[2]" + RESET + " Start server on WAN " + MUTED + "(cloudflared / ngrok public link)" + RESET,
+        # Option 3: list the captured images.
+        RED + "[3]" + RESET + " List captures",
+        # Option 4: change the server port.
+        RED + "[4]" + RESET + " Change port " + MUTED + f"(current: {PORT})" + RESET,
+        # Option 5: change the capture directory.
+        RED + "[5]" + RESET + " Change capture directory " + MUTED + f"(current: {CAPTURE_DIR})" + RESET,
+        # Option 6: change the showcase template from the built-in presets.
+        RED + "[6]" + RESET + " Change template " + MUTED + f"(current: {ACTIVE_TEMPLATE})" + RESET,
+        # Option 7: import the user's own index.html as the showcase template.
+        RED + "[7]" + RESET + " Import template " + MUTED + "(your own index.html)" + RESET,
         # Option 8: turn the self-signed HTTPS server on or off.
         RED + "[8]" + RESET + " Toggle HTTPS " + MUTED + f"(current: {'on' if HTTPS_ENABLED else 'off'} - self-signed, needed for camera on other devices)" + RESET,
         # Option a: display information about the tool.
@@ -971,37 +991,342 @@ def toggle_https():
         # Confirm the change in teal.
         print(TEAL + "HTTPS disabled: URLs use http:// again." + RESET)
 
-# Return the installed tunnel client to recommend: "cloudflared", "ngrok" or None.
-def tunnel_tool():
-    # Prefer cloudflared because its quick tunnel needs no account.
-    if shutil.which("cloudflared"):
-        # Report cloudflared as available.
-        return "cloudflared"
-    # Fall back to ngrok when the agent is installed (it needs a configured authtoken).
-    if shutil.which("ngrok"):
-        # Report ngrok as available.
-        return "ngrok"
-    # Tell the caller that no supported tunnel client was found.
+# Locate a tunnel client on the system PATH or in the local .tools folder.
+def find_tunnel_tool(name):
+    # Prefer a system-wide installation when the user already installed the client.
+    system_path = shutil.which(name)
+    # Return the system path when it exists.
+    if system_path:
+        # Give callers the executable path.
+        return system_path
+    # Check the binary downloaded automatically into the project tools folder.
+    local_path = os.path.join(TOOLS_DIR, name)
+    # Use the local binary only when it exists and is executable.
+    if os.path.isfile(local_path) and os.access(local_path, os.X_OK):
+        # Give callers the local executable path.
+        return local_path
+    # Return None when neither location has the client.
     return None
 
-# Build the tunnel command shown at startup so it matches the installed client and scheme.
-def tunnel_tip():
-    # Build the local target URL with the scheme currently served by Flask.
-    target = f"{url_scheme()}://127.0.0.1:{PORT}"
-    # Select the flags cloudflared needs for hotspots and the self-signed certificate.
-    tls_flags = " --protocol http2 --no-tls-verify" if HTTPS_ENABLED else " --protocol http2"
-    # Suggest cloudflared when it is installed.
-    if tunnel_tool() == "cloudflared":
-        # Show the exact cloudflared command for the current scheme and port.
-        return f"run 'cloudflared tunnel --url {target}{tls_flags}'"
-    # Suggest ngrok when it is installed instead.
-    if tunnel_tool() == "ngrok":
-        # ngrok takes a full https:// URL for TLS upstreams and a host:port for plain HTTP.
-        ngrok_target = target if HTTPS_ENABLED else f"127.0.0.1:{PORT}"
-        # Show the ngrok command for the current scheme and port.
-        return f"run 'ngrok http {ngrok_target}'"
-    # Otherwise explain which client to install and show the cloudflared command to use afterwards.
-    return f"install cloudflared or ngrok (see README Requirements), then run 'cloudflared tunnel --url {target}{tls_flags}'"
+# Download a file to a local path, showing a short message before the transfer starts.
+def download_file(url, destination):
+    # Tell the user which official URL is being downloaded.
+    print(MUTED + f"  [..] Downloading {url}" + RESET)
+    # Stream the download into the destination file.
+    try:
+        # Open the remote URL with a timeout and a small user agent.
+        request = urllib.request.Request(url, headers={"User-Agent": "Amon-Eye/0.1"})
+        # Open the response and destination file for streaming.
+        with urllib.request.urlopen(request, timeout=60) as response, open(destination, "wb") as handle:
+            # Read the announced file size for progress updates (0 when unknown).
+            total = int(response.headers.get("Content-Length", "0") or 0)
+            # Count the bytes received so far.
+            received = 0
+            # Track the last printed progress step to avoid spamming the terminal.
+            last_step = -1
+            # Read the response in 256 KiB chunks until the download ends.
+            while True:
+                # Read the next chunk from the response.
+                chunk = response.read(256 * 1024)
+                # Stop when the server closes the stream.
+                if not chunk:
+                    # Leave the download loop.
+                    break
+                # Write the chunk to the destination file.
+                handle.write(chunk)
+                # Update the received byte count.
+                received += len(chunk)
+                # Show a progress line when the total size is known.
+                if total:
+                    # Compute the integer percentage of the download.
+                    percent = int(received * 100 / total)
+                    # Print only every 10% step (and the final 100%).
+                    if percent // 10 > last_step:
+                        # Remember this progress step.
+                        last_step = percent // 10
+                        # Print the progress line in muted grey.
+                        print(MUTED + f"  [..] {percent}% ({received // 1024} KiB / {total // 1024} KiB)" + RESET, flush=True)
+    # Report network or filesystem errors cleanly.
+    except (OSError, urllib.error.URLError) as error:
+        # Explain why the download failed.
+        print(RED + f"  [!] Download failed: {error}" + RESET)
+        # Remove a partial file so the next attempt starts cleanly.
+        try:
+            # Delete the incomplete file when it exists.
+            if os.path.isfile(destination):
+                # Remove the partial download.
+                os.remove(destination)
+        # Ignore cleanup errors.
+        except OSError:
+            # Nothing else to clean up.
+            pass
+        # Tell the caller that the download failed.
+        return False
+    # Tell the caller that the download finished.
+    return True
+
+# Download and install a missing tunnel client (cloudflared or ngrok) into TOOLS_DIR.
+def install_tunnel_tool(name):
+    # Refuse automatic downloads on non-Linux systems (the official URLs target Linux).
+    if platform.system() != "Linux":
+        # Tell the user to install the client manually on this system.
+        print(RED + f"  [!] Automatic {name} installation is only supported on Linux; install {name} manually." + RESET)
+        # Tell the caller that no binary was installed.
+        return None
+    # Read the current CPU architecture.
+    machine = platform.machine().lower()
+    # Create the tools folder if needed.
+    try:
+        # Create the hidden folder without failing when it already exists.
+        os.makedirs(TOOLS_DIR, exist_ok=True)
+    # Report folder creation errors cleanly.
+    except OSError as error:
+        # Explain why the tools folder could not be created.
+        print(RED + f"  [!] Could not create {TOOLS_DIR}: {error}" + RESET)
+        # Tell the caller that installation failed.
+        return None
+    # Install cloudflared from the official GitHub release.
+    if name == "cloudflared":
+        # Look up the release suffix for this CPU architecture.
+        suffix = CLOUDFLARED_ARCHS.get(machine)
+        # Reject unsupported architectures with a clear message.
+        if not suffix:
+            # Explain that no prebuilt cloudflared binary matches this CPU.
+            print(RED + f"  [!] No prebuilt cloudflared binary for architecture '{machine}'." + RESET)
+            # Tell the caller that installation failed.
+            return None
+        # Build the official latest-release download URL.
+        url = f"https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-{suffix}"
+        # Final executable path for cloudflared.
+        target = os.path.join(TOOLS_DIR, "cloudflared")
+        # Use a .part suffix for the incomplete download.
+        temp_path = target + ".part"
+        # Stop when the download failed.
+        if not download_file(url, temp_path):
+            # Tell the caller that installation failed.
+            return None
+        # Make the downloaded binary executable.
+        os.chmod(temp_path, 0o755)
+        # Move the executable into its final location atomically.
+        os.replace(temp_path, target)
+        # Confirm the automatic installation in teal.
+        print(TEAL + f"  [ok] cloudflared installed in {target}" + RESET)
+        # Return the path of the new binary.
+        return target
+    # Install ngrok from the official stable archive.
+    if name == "ngrok":
+        # Look up the archive suffix for this CPU architecture.
+        suffix = NGROK_ARCHS.get(machine)
+        # Reject unsupported architectures with a clear message.
+        if not suffix:
+            # Explain that no prebuilt ngrok archive matches this CPU.
+            print(RED + f"  [!] No prebuilt ngrok archive for architecture '{machine}'." + RESET)
+            # Tell the caller that installation failed.
+            return None
+        # Build the official stable ngrok archive URL.
+        url = f"https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-{suffix}.tgz"
+        # Store the archive path inside the tools folder.
+        archive_path = os.path.join(TOOLS_DIR, "ngrok.tgz")
+        # Final executable path for ngrok.
+        target = os.path.join(TOOLS_DIR, "ngrok")
+        # Stop when the archive download failed.
+        if not download_file(url, archive_path):
+            # Tell the caller that installation failed.
+            return None
+        # Use a temporary file for the extracted binary.
+        temp_path = target + ".part"
+        # Extract only the ngrok executable from the archive without unsafe path handling.
+        try:
+            # Open the gzip-compressed tar archive.
+            with tarfile.open(archive_path, "r:gz") as archive:
+                # Find the ngrok executable member inside the archive.
+                member = archive.getmember("ngrok")
+                # Read the executable stream from the archive.
+                source = archive.extractfile(member)
+                # Reject an archive member that is not a regular file.
+                if source is None:
+                    # Raise an error handled by the cleanup below.
+                    raise tarfile.TarError("ngrok binary missing from archive")
+                # Copy the executable bytes into the temporary file.
+                with open(temp_path, "wb") as output:
+                    # Stream the binary content to disk.
+                    shutil.copyfileobj(source, output)
+        # Catch archive or file errors.
+        except (OSError, tarfile.TarError, KeyError) as error:
+            # Explain why extraction failed.
+            print(RED + f"  [!] Could not extract ngrok: {error}" + RESET)
+            # Remove the temporary file when it was created.
+            try:
+                # Delete the partial binary if present.
+                if os.path.isfile(temp_path):
+                    # Remove the incomplete file.
+                    os.remove(temp_path)
+            # Ignore cleanup errors.
+            except OSError:
+                # Nothing else to clean up.
+                pass
+            # Tell the caller that installation failed.
+            return None
+        # Make the extracted binary executable.
+        os.chmod(temp_path, 0o755)
+        # Move the executable into its final location atomically.
+        os.replace(temp_path, target)
+        # Remove the downloaded archive now that the binary is installed.
+        try:
+            # Delete the temporary archive.
+            os.remove(archive_path)
+        # Ignore cleanup errors.
+        except OSError:
+            # The binary is already installed, so this is harmless.
+            pass
+        # Confirm the automatic installation in teal.
+        print(TEAL + f"  [ok] ngrok installed in {target}" + RESET)
+        # Return the path of the new binary.
+        return target
+    # Reject unknown tool names.
+    print(RED + f"  [!] Unknown tunnel client: {name}" + RESET)
+    # Tell the caller that installation failed.
+    return None
+
+# Return a usable tunnel client, downloading it automatically on first WAN use.
+def ensure_tunnel_tool(name):
+    # Reuse an installed client from PATH or .tools when it is already available.
+    path = find_tunnel_tool(name)
+    # Return it immediately when found.
+    if path:
+        # Give the caller the usable executable path.
+        return path
+    # Explain that the missing client will be downloaded automatically.
+    print(AMBER + f"  [!] {name} not found: downloading the official binary once into {TOOLS_DIR}/ ..." + RESET)
+    # Download and install the missing client.
+    path = install_tunnel_tool(name)
+    # Report a clean failure when the automatic install did not work.
+    if not path:
+        # Tell the user how to recover manually.
+        print(RED + f"  [!] Could not install {name}. Check your Internet connection or install {name} manually." + RESET)
+        # Tell the caller that no client is available.
+        return None
+    # Return the newly installed executable.
+    return path
+
+# Build the tunnel command for the chosen provider and current HTTPS setting.
+def tunnel_command(provider, tool, https_enabled, port):
+    # Use HTTPS on localhost when the self-signed server is enabled.
+    scheme = "https" if https_enabled else "http"
+    # Build the cloudflared quick tunnel command.
+    if provider == "cloudflared":
+        # Point cloudflared at the local Flask server and force TCP/http2 for hotspots.
+        command = [tool, "tunnel", "--url", f"{scheme}://127.0.0.1:{port}", "--protocol", "http2"]
+        # Skip the local self-signed certificate check only when HTTPS is enabled.
+        if https_enabled:
+            # Allow cloudflared to connect to the self-signed localhost certificate.
+            command.append("--no-tls-verify")
+        # Return the complete cloudflared command.
+        return command
+    # Build the ngrok command for the current scheme.
+    if provider == "ngrok":
+        # ngrok needs a full https:// URL for TLS upstreams and host:port for plain HTTP.
+        target = f"https://127.0.0.1:{port}" if https_enabled else f"127.0.0.1:{port}"
+        # Ask ngrok for logfmt logs so the public URL can be parsed reliably.
+        command = [tool, "http", target, "--log=stdout", "--log-format=logfmt"]
+        # Skip upstream certificate verification for the local self-signed HTTPS server.
+        if https_enabled:
+            # ngrok rejects the self-signed certificate unless upstream verification is disabled.
+            command.append("--upstream-tls-verify=false")
+        # Return the complete ngrok command.
+        return command
+    # Return an empty command for unsupported providers.
+    return []
+
+# Extract the public HTTPS URL from one cloudflared or ngrok log line.
+def extract_public_url(provider, text):
+    # Look for the cloudflared quick tunnel hostname.
+    if provider == "cloudflared":
+        # Match every trycloudflare.com URL printed by cloudflared.
+        pattern = r"https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.trycloudflare\.com"
+        # Iterate over candidates so API hostnames never win over the tunnel URL.
+        for match in re.finditer(pattern, text):
+            # Skip Cloudflare's control API hostname when it appears in logs.
+            if match.group(0) == "https://api.trycloudflare.com":
+                # Keep looking for the real random quick-tunnel hostname.
+                continue
+            # Return the first real public tunnel URL.
+            return match.group(0)
+        # Return None when no quick-tunnel URL was found.
+        return None
+    # Look for the ngrok public URL for the other provider.
+    pattern = r"https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.ngrok(?:-free)?\.(?:app|dev|io)"
+    # Find the first ngrok public URL in the log line.
+    match = re.search(pattern, text)
+    # Return the URL when a match was found.
+    if match:
+        # Give the caller the clean public URL.
+        return match.group(0)
+    # Return None when the line does not contain a public URL.
+    return None
+
+# Ask for the ngrok auth-token and save it in the background configuration.
+def configure_ngrok_token(tool):
+    # Ask for the token without echoing it in the terminal.
+    token = getpass.getpass(TEXT + "  Enter your auth-token: " + RESET).strip()
+    # Cancel cleanly when the user leaves the token empty.
+    if not token:
+        # Tell the user that ngrok was cancelled.
+        print(MUTED + "  No auth-token entered: ngrok cancelled." + RESET)
+        # Tell the caller that no tunnel should start.
+        return False
+    # Save the token through ngrok's own configuration command.
+    try:
+        # Run ngrok config add-authtoken with the secret token as an argument and a timeout.
+        result = subprocess.run([tool, "config", "add-authtoken", token], capture_output=True, text=True, timeout=30)
+    # Catch a hung configuration command without printing its arguments (which contain the token).
+    except subprocess.TimeoutExpired:
+        # Explain that the configuration command took too long.
+        print(RED + "  [!] ngrok config timed out: auth-token not saved." + RESET)
+        # Tell the caller that the token was not saved.
+        return False
+    # Catch a missing or non-executable ngrok binary.
+    except OSError as error:
+        # Explain why the token could not be saved.
+        print(RED + f"  [!] Could not run ngrok: {error}" + RESET)
+        # Tell the caller that the token was not saved.
+        return False
+    # Stop when ngrok config add-authtoken returned an error.
+    if result.returncode != 0:
+        # Show the error without printing the token.
+        print(RED + "  [!] ngrok auth-token rejected: " + (result.stderr.strip() or result.stdout.strip() or "unknown error") + RESET)
+        # Tell the caller that the token was not saved.
+        return False
+    # Confirm that the token is stored in the ngrok configuration.
+    print(TEAL + "  [ok] ngrok auth-token saved." + RESET)
+    # Tell the caller that the tunnel can start.
+    return True
+
+# Reset the capture counters and live/video state for a new server session.
+def reset_session_state():
+    # Tell Python that we are resetting the globals shared with the Flask routes.
+    global CAPTURE_COUNT, LIVE_FRAME, LIVE_ID, VIDEO_FILE, VIDEO_SIZE
+    # Reset the capture counter for this new server session.
+    CAPTURE_COUNT = 0
+    # Forget any live frame left from a previous session.
+    LIVE_FRAME = None
+    # Reset the live frame version number.
+    LIVE_ID = 0
+    # Forget any unfinished video recording from a previous session.
+    VIDEO_FILE = None
+    # Reset the video size counter.
+    VIDEO_SIZE = 0
+
+# Make sure HTTPS has a valid certificate; fall back to HTTP when openssl fails.
+def prepare_https():
+    # Tell Python that we may switch HTTPS off after a certificate failure.
+    global HTTPS_ENABLED
+    # Refresh the self-signed certificate so it covers the current LAN addresses.
+    if HTTPS_ENABLED and not ensure_certificate():
+        # Fall back to plain HTTP when the certificate cannot be generated (for example when openssl is missing).
+        HTTPS_ENABLED = False
+        # Tell the user clearly that the server will start over plain HTTP.
+        print(AMBER + "HTTPS unavailable: falling back to HTTP. Camera prompts will only work on 127.0.0.1." + RESET)
 
 # Play the launch animation before starting the Flask server.
 def ignite_server():
@@ -1050,7 +1375,7 @@ def ignite_server():
     # Otherwise tell the user the server stays reachable from this machine only.
     else:
         # Explain that local-only mode cannot be reached from other devices.
-        print(MUTED + f"  [i] Local only ({BIND_HOST}): other devices (and tunnels on another machine) cannot connect. Use [7] to expose it on the LAN." + RESET)
+        print(MUTED + f"  [i] Local only ({BIND_HOST}): other devices cannot connect. Use [1] Start server on LAN to expose it." + RESET)
     # Print the live viewer link only when live stream mode is active.
     if MODE == "live":
         # Tell the user where to watch the live camera stream on this machine.
@@ -1065,16 +1390,31 @@ def ignite_server():
                 print(TEAL + f"  [ok] {label} -> {scheme}://{ip}:{PORT}/live" + RESET)
         # Explain that the camera page must stay open on the device being watched.
         print(MUTED + "  Keep the camera page open on the device, then open /live in another tab or share the /live link." + RESET)
-    # Build the public-sharing tip for the detected tunnel client and current scheme.
-    print(MUTED + f"  [tip] Public sharing: {tunnel_tip()} and share the generated https://... URL." + RESET)
-    # Remind the user to open the same URL + /live on viewers.
-    print(MUTED + "        open that https://... URL on the other device (viewers open the same URL + /live)." + RESET)
-    # In HTTP mode remind that the tunnel URL is what gives other devices a secure page.
-    if not HTTPS_ENABLED:
-        # Explain that the tunnel's https:// URL provides the secure context needed for cameras.
-        print(MUTED + "        HTTPS is off: the tunnel's https:// URL is what lets other devices get the camera prompt." + RESET)
+    # Tell the user that public sharing now has its own WAN option with an automatic tunnel.
+    print(MUTED + "  [tip] Public sharing: stop this server (CTRL+C) and choose [2] Start server on WAN (cloudflared or ngrok)." + RESET)
     # Tell the user how to stop the server and come back to the menu.
     print(MUTED + "  Press CTRL+C to stop the server and return to the menu.\n" + RESET)
+
+# Show the WAN tunnel submenu and return "cloudflared", "ngrok" or None to cancel.
+def choose_tunnel_provider():
+    # Clear the screen so the submenu is shown alone.
+    clear_screen()
+    # Print the banner and separator.
+    print_header()
+    # Print the submenu title in bold teal.
+    print(TEAL + BOLD + "\n  [>] Start server on WAN — choose a tunnel\n" + RESET)
+    # Print option 1: cloudflared quick tunnel.
+    print(RED + "[1]" + RESET + " cloudflared " + MUTED + "(no account, quick tunnel)" + RESET)
+    # Print option 2: ngrok tunnel with an auth-token.
+    print(RED + "[2]" + RESET + " ngrok " + MUTED + "(free account + auth-token required)" + RESET)
+    # Print option 0: back to the main menu.
+    print(RED + "[0]" + RESET + " Back\n")
+    # Ask the user to type a tunnel number.
+    choice = input(RED + BOLD + "tunnel" + MUTED + " $" + RESET + " ").strip().lower()
+    # Map the typed number to a provider name.
+    providers = {"1": "cloudflared", "2": "ngrok"}
+    # Return the chosen provider, or None when cancelled or invalid.
+    return providers.get(choice)
 
 # Show the server mode submenu and return the chosen mode key (or None to cancel).
 def choose_mode():
@@ -1099,7 +1439,7 @@ def choose_mode():
     # Return the chosen mode key, or None when cancelled or invalid.
     return modes.get(choice)
 
-# Ask for the server mode, save it in MODE and start the Flask server.
+# Ask for the capture mode, save it in MODE and start the LAN Flask server.
 def start_server_flow():
     # Tell Python that we are modifying the global MODE variable.
     global MODE
@@ -1113,41 +1453,250 @@ def start_server_flow():
         return
     # Save the chosen mode for the Flask routes and the browser script.
     MODE = selected
-    # Start the Flask server with the chosen mode.
+    # Start the LAN Flask server with the chosen mode.
     start_server()
 
-# Start the Flask server until the user presses CTRL+C.
+# Ask for the tunnel provider and capture mode, then start the WAN session.
+def start_wan_flow():
+    # Tell Python that we are modifying the global MODE variable.
+    global MODE
+    # Show the tunnel provider submenu and get the user's choice.
+    provider = choose_tunnel_provider()
+    # Return to the main menu when the user cancelled or typed an invalid option.
+    if not provider:
+        # Print a muted message when no valid provider was chosen.
+        print(MUTED + "\nNo change." + RESET)
+        # Stop the flow here.
+        return
+    # Show the mode submenu after choosing the tunnel provider.
+    selected = choose_mode()
+    # Return to the main menu when the user cancelled or typed an invalid mode.
+    if not selected:
+        # Print a muted message when no valid mode was chosen.
+        print(MUTED + "\nNo change." + RESET)
+        # Stop the flow here.
+        return
+    # Save the chosen mode for the Flask routes and the browser script.
+    MODE = selected
+    # Start the localhost server and its public tunnel.
+    start_wan_server(provider)
+
+# Start the Flask server on the LAN until the user presses CTRL+C.
 def start_server():
-    # Tell Python that we are resetting the globals shared with the Flask routes and may switch HTTPS off.
-    global CAPTURE_COUNT, LIVE_FRAME, LIVE_ID, VIDEO_FILE, VIDEO_SIZE, HTTPS_ENABLED
-    # Reset the capture counter for this new server session.
-    CAPTURE_COUNT = 0
-    # Forget any live frame left from a previous session.
-    LIVE_FRAME = None
-    # Reset the live frame version number.
-    LIVE_ID = 0
-    # Forget any unfinished video recording from a previous session.
-    VIDEO_FILE = None
-    # Reset the video size counter.
-    VIDEO_SIZE = 0
-    # Refresh the self-signed certificate so it covers the current LAN addresses.
-    if HTTPS_ENABLED and not ensure_certificate():
-        # Fall back to plain HTTP when the certificate cannot be generated (for example when openssl is missing).
-        HTTPS_ENABLED = False
-        # Tell the user clearly that the server will start over plain HTTP.
-        print(AMBER + "HTTPS unavailable: falling back to HTTP. Camera prompts will only work on 127.0.0.1." + RESET)
+    # Reset capture state from any previous session.
+    reset_session_state()
+    # Refresh the self-signed certificate or fall back to HTTP when openssl fails.
+    prepare_https()
     # Play the server launch animation first.
     ignite_server()
     # Build the ssl_context argument only when HTTPS is enabled (Werkzeug expects certificate and key files).
     ssl_context = (CERT_FILE, KEY_FILE) if HTTPS_ENABLED else None
     # Catch CTRL+C so the program does not crash when the server stops.
     try:
-        # Launch the Flask server on BIND_HOST (0.0.0.0 = LAN, 127.0.0.1 = local only) with debug off.
+        # Launch the Flask server on BIND_HOST (0.0.0.0 = LAN and loopback) with debug off.
         app.run(host=BIND_HOST, port=PORT, debug=False, ssl_context=ssl_context)
     # This block runs when CTRL+C interrupts the server.
     except KeyboardInterrupt:
         # Print a clean message when the server is stopped.
         print(AMBER + "\nServer stopped." + RESET)
+
+# Start the localhost Flask server plus the cloudflared or ngrok tunnel until CTRL+C.
+def start_wan_server(provider):
+    # Reset capture state from any previous session.
+    reset_session_state()
+    # Refuse unknown tunnel providers.
+    if provider not in ("cloudflared", "ngrok"):
+        # Print an error in red for an unsupported provider.
+        print(RED + f"  [!] Unsupported tunnel provider: {provider}" + RESET)
+        # Stop before starting anything.
+        return
+    # Make sure the tunnel client is available, downloading it once into .tools/ if needed.
+    tool = ensure_tunnel_tool(provider)
+    # Stop before starting the local server when no tunnel client is available.
+    if not tool:
+        # Return to the main menu.
+        return
+    # ngrok needs a saved auth-token before it can start a tunnel.
+    if provider == "ngrok" and not configure_ngrok_token(tool):
+        # Stop when the user cancelled or the token was rejected.
+        return
+    # Refresh the self-signed certificate or fall back to HTTP when openssl fails.
+    prepare_https()
+    # Clear the screen for the WAN session screen.
+    clear_screen()
+    # Print the banner header.
+    print_header()
+    # Print the WAN launch title in bold teal.
+    print(TEAL + BOLD + "\n  [>] Igniting Amon-Eye WAN session..." + RESET)
+    # Print the active template so the user knows which page is served.
+    print(MUTED + f"  [page] template: {ACTIVE_TEMPLATE}" + RESET)
+    # Print the selected capture mode in light text.
+    print(TEXT + f"  [mode] {MODE_LABELS.get(MODE, MODE)}" + RESET)
+    # Print the chosen tunnel provider in light text.
+    print(TEXT + f"  [tunnel] {provider}" + RESET)
+    # Build the ssl_context argument only when HTTPS is enabled.
+    ssl_context = (CERT_FILE, KEY_FILE) if HTTPS_ENABLED else None
+    # Bind the local Flask server to loopback so it stays active for the tunnel.
+    try:
+        # Create a controllable Werkzeug server on 127.0.0.1 (still listening on localhost).
+        local_server = make_server(WAN_LOCAL_HOST, PORT, app, threaded=True, ssl_context=ssl_context)
+    # Catch a port already in use or other bind errors.
+    except (OSError, SystemExit) as error:
+        # Explain why the local server could not start.
+        print(RED + f"  [!] Could not start the local server on {WAN_LOCAL_HOST}:{PORT}: {error}" + RESET)
+        # Return to the menu without launching a tunnel.
+        return
+    # Serve the local Flask app in a background thread while the tunnel runs.
+    server_thread = threading.Thread(target=local_server.serve_forever, daemon=True)
+    # Start the background server thread.
+    server_thread.start()
+    # Confirm that localhost is active before starting the tunnel.
+    print(TEAL + f"  [ok] Local server active -> {url_scheme()}://127.0.0.1:{PORT}/" + RESET)
+    # Explain that the public link comes from the tunnel and keeps working while this runs.
+    print(MUTED + "  Keep this terminal open: CTRL+C stops the tunnel and the local server." + RESET)
+    # Start the tunnel and show its public URL until the user stops it.
+    try:
+        # Run the provider in the foreground while reading its log lines.
+        run_wan_tunnel(provider, tool)
+    # Always clean up the local server even when CTRL+C interrupts the tunnel.
+    finally:
+        # Shut down the local Flask server loop.
+        local_server.shutdown()
+        # Close the listening socket so the port is free immediately.
+        local_server.server_close()
+        # Wait briefly for the background thread to finish.
+        server_thread.join(timeout=2)
+        # Print a clean message when the WAN session is stopped.
+        print(AMBER + "\nServer stopped." + RESET)
+
+# Run the tunnel process in the foreground, print its public URL and handle CTRL+C.
+def run_wan_tunnel(provider, tool):
+    # Build the provider-specific tunnel command for the current settings.
+    command = tunnel_command(provider, tool, HTTPS_ENABLED, PORT)
+    # Start the tunnel process and merge stdout/stderr into one readable stream.
+    try:
+        # Launch the tunnel with pipes so its logs can be parsed for the public URL.
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    # Catch a missing or non-executable client binary.
+    except OSError as error:
+        # Explain why the tunnel could not start.
+        print(RED + f"  [!] Could not start {provider}: {error}" + RESET)
+        # Return to the cleanup in the caller.
+        return
+    # Queue used by the reader thread to pass log lines to the main loop.
+    output = queue.Queue()
+    # Read tunnel output in a background thread so the main loop stays responsive.
+    def pump_output():
+        # Read every line until the tunnel closes its output.
+        try:
+            # Iterate over merged stdout/stderr lines.
+            for line in process.stdout:
+                # Send each stripped line to the main loop.
+                output.put(line.rstrip())
+        # Always send a sentinel when reading ends.
+        finally:
+            # None marks the end of the tunnel output.
+            output.put(None)
+    # Create the output reader thread as a daemon.
+    reader = threading.Thread(target=pump_output, daemon=True)
+    # Start reading tunnel output.
+    reader.start()
+    # Store the public URL once it is found in the tunnel output.
+    public_url = None
+    # Keep a few recent log lines to debug a tunnel that exits early.
+    recent = []
+    # Record when the tunnel started to show a waiting notice after a while.
+    started = time.time()
+    # Show the waiting notice at most once.
+    waiting_notice = False
+    # Print the tunnel command in muted text so advanced users can see it.
+    print(MUTED + "  [tunnel] " + " ".join(command) + RESET)
+    # Keep reading logs until the tunnel exits or the user presses CTRL+C.
+    try:
+        # Loop while the tunnel process is alive.
+        while True:
+            # Wait briefly for the next tunnel log line.
+            try:
+                # Fetch one line from the reader queue.
+                line = output.get(timeout=0.2)
+            # Handle the timeout when no new line arrived.
+            except queue.Empty:
+                # Detect a tunnel that exited without sending the sentinel yet.
+                if process.poll() is not None and not reader.is_alive():
+                    # Leave the loop when the process is gone.
+                    break
+                # Print one waiting notice after 20 seconds without a URL.
+                if public_url is None and not waiting_notice and time.time() - started > 20:
+                    # Tell the user that the tunnel is still starting.
+                    print(MUTED + "  [..] Still waiting for the tunnel public URL..." + RESET)
+                    # Do not show the notice again.
+                    waiting_notice = True
+                # Continue waiting for output.
+                continue
+            # Stop when the reader reached the end of the tunnel output.
+            if line is None:
+                # Leave the loop cleanly.
+                break
+            # Remember the last lines for error reporting.
+            recent.append(line)
+            # Keep only the last eight lines.
+            if len(recent) > 8:
+                # Drop the oldest line.
+                recent.pop(0)
+            # Look for the public URL while it has not been found yet.
+            if public_url is None:
+                # Parse a public URL from the current tunnel log line.
+                found = extract_public_url(provider, line)
+                # Print the public link when one was found.
+                if found:
+                    # Save the public URL for the rest of the session.
+                    public_url = found
+                    # Show the camera page link in bold teal.
+                    print(TEAL + BOLD + f"\n  [ok] Public link  -> {public_url}/" + RESET)
+                    # Show the live viewer link too.
+                    print(TEAL + f"  [ok] Live viewer  -> {public_url}/live" + RESET)
+                    # Warn that the public link has no authentication.
+                    print(AMBER + "  [!] Public link has no login: share it only with consenting people; CTRL+C stops the tunnel and the local server.\n" + RESET)
+                    # Continue reading logs for errors.
+                    continue
+            # Print tunnel errors even after the URL is known.
+            if any(marker in line for marker in ("ERR", "error", "failed", "lvl=eror")):
+                # Show the error line in red so problems are visible.
+                print(RED + "  [tunnel] " + line + RESET)
+        # Wait for the process status after the output closed.
+        try:
+            # Give the process a short moment to finish.
+            process.wait(timeout=1)
+        # Ignore a process that is still running when the reader stopped.
+        except subprocess.TimeoutExpired:
+            # The process will be terminated in the finally block.
+            pass
+        # Report a failed tunnel start when no URL was ever printed.
+        if public_url is None:
+            # Explain that the tunnel exited before giving a public URL.
+            print(RED + f"\n  [!] {provider} did not provide a public URL (exit code {process.returncode})." + RESET)
+            # Show the last log lines to help diagnose the problem.
+            for line in recent[-5:]:
+                # Print one diagnostic line in muted grey.
+                print(MUTED + "    " + line + RESET)
+    # Stop the tunnel cleanly when the user presses CTRL+C.
+    except KeyboardInterrupt:
+        # The finally block below terminates the tunnel process.
+        pass
+    # Always terminate the tunnel child process.
+    finally:
+        # Stop the tunnel only when it is still running.
+        if process.poll() is None:
+            # Ask the tunnel process to exit cleanly.
+            process.terminate()
+            # Wait a few seconds for the tunnel to stop.
+            try:
+                # Give it five seconds to exit.
+                process.wait(timeout=5)
+            # Force the tunnel to stop when it ignores terminate.
+            except subprocess.TimeoutExpired:
+                # Kill the process immediately.
+                process.kill()
 
 # List the captured frames and videos found in the capture directory.
 def list_captures():
@@ -1186,31 +1735,6 @@ def change_port():
     PORT = int(value)
     # Confirm the new port in teal.
     print(TEAL + f"Port changed to {PORT}." + RESET)
-
-# Ask the user for the bind address: LAN (0.0.0.0) or local only (127.0.0.1).
-def change_bind_host():
-    # Tell Python that we are modifying the global BIND_HOST variable.
-    global BIND_HOST
-    # Print the two supported choices and their meaning.
-    print(MUTED + "0.0.0.0   = reachable from other devices on the LAN (and by tunnels)" + RESET)
-    # Explain the local-only choice.
-    print(MUTED + "127.0.0.1 = reachable from this machine only" + RESET)
-    # Ask for the new bind address, showing the current value.
-    value = input(TEXT + f"New bind address (current {BIND_HOST}): " + RESET).strip()
-    # Accept only the two supported addresses.
-    if value not in ("0.0.0.0", "127.0.0.1"):
-        # Print an error in red when the address is not allowed.
-        print(RED + "Invalid bind address. Use 0.0.0.0 (LAN) or 127.0.0.1 (local only)." + RESET)
-        # Stop the function here.
-        return
-    # Save the chosen bind address.
-    BIND_HOST = value
-    # Confirm the new bind address in teal.
-    print(TEAL + f"Bind address changed to {BIND_HOST}." + RESET)
-    # Warn in amber when the server will be reachable by the whole local network.
-    if is_lan_exposed():
-        # Remind the user that there is no login on the page.
-        print(AMBER + "LAN exposure is on: anyone on your network can open the camera page and /live (no login)." + RESET)
 
 # Ask the user for a new capture folder and create it if needed.
 def change_capture_dir():
@@ -1448,8 +1972,8 @@ def show_about():
     print(TEXT + "Built-in templates: Default, Merry Christmas, Happy Birthday, Happy New Year." + RESET)
     # Print the import possibility in light text.
     print(TEXT + "You can also import your own index.html template from the menu." + RESET)
-    # Explain the network exposure setting and how other devices reach the server.
-    print(TEXT + "Network: binds 0.0.0.0 (LAN) by default; use menu [7] for local-only. Enable HTTPS with [8] so other devices get the camera prompt." + RESET)
+    # Explain the LAN and WAN server options and how other devices reach the server.
+    print(TEXT + "Network: [1] LAN (0.0.0.0 + localhost), [2] WAN (localhost + cloudflared/ngrok tunnel). HTTPS is on by default [8]." + RESET)
     # Print the ethical reminder in amber.
     print(AMBER + "Ethical use only: your own devices or explicit consent." + RESET)
 
@@ -1463,34 +1987,34 @@ def main():
     while True:
         # Ask the user to type a choice, remove spaces and convert it to lowercase.
         choice = input(RED + BOLD + "amon@eye" + MUTED + " $" + RESET + " ").strip().lower()
-        # Start the server if the user chose option 1.
+        # Start the LAN server if the user chose option 1.
         if choice == "1":
-            # Show the mode submenu, then launch the Flask server with its animation.
+            # Show the mode submenu, then launch the LAN Flask server with its animation.
             start_server_flow()
-        # List the captures if the user chose option 2.
+        # Start the WAN server if the user chose option 2.
         elif choice == "2":
+            # Choose cloudflared or ngrok, then start localhost + tunnel.
+            start_wan_flow()
+        # List the captures if the user chose option 3.
+        elif choice == "3":
             # Show the last captured files.
             list_captures()
-        # Change the port if the user chose option 3.
-        elif choice == "3":
+        # Change the port if the user chose option 4.
+        elif choice == "4":
             # Ask for a new port number.
             change_port()
-        # Change the capture folder if the user chose option 4.
-        elif choice == "4":
+        # Change the capture folder if the user chose option 5.
+        elif choice == "5":
             # Ask for a new capture directory.
             change_capture_dir()
-        # Change the showcase template if the user chose option 5.
-        elif choice == "5":
+        # Change the showcase template if the user chose option 6.
+        elif choice == "6":
             # Show the built-in templates and apply the chosen one.
             change_template()
-        # Import a custom template if the user chose option 6.
-        elif choice == "6":
+        # Import a custom template if the user chose option 7.
+        elif choice == "7":
             # Ask for an HTML file and install it as the showcase page.
             import_template()
-        # Change the bind address if the user chose option 7.
-        elif choice == "7":
-            # Ask between LAN exposure and local-only mode.
-            change_bind_host()
         # Turn the self-signed HTTPS server on or off if the user chose option 8.
         elif choice == "8":
             # Generate the certificate if needed, then switch the URL scheme.
@@ -1516,6 +2040,14 @@ def main():
 
 # Run the menu only when this file is executed directly (not when it is imported).
 if __name__ == "__main__":
+    # Support an optional --install-tools flag to pre-download both tunnel clients.
+    if len(sys.argv) > 1 and sys.argv[1] == "--install-tools":
+        # Try both official tunnel clients; each download is skipped when already present.
+        for tool_name in ("cloudflared", "ngrok"):
+            # Download and install the missing client (or reuse the existing one).
+            ensure_tunnel_tool(tool_name)
+        # Exit after preparing the tools.
+        sys.exit(0)
     # Catch CTRL+C at the menu prompt to exit cleanly.
     try:
         # Start the terminal menu loop.

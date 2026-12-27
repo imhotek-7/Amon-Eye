@@ -9,15 +9,36 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- `Bind address` setting (`BIND_HOST`, default `0.0.0.0`) and menu option `[7]` to switch
-  between LAN exposure (`0.0.0.0`) and local-only mode (`127.0.0.1`).
+- **WAN server option** (`[2] Start server on WAN`): opens a tunnel submenu
+  (`cloudflared` / `ngrok`), chooses the capture mode, starts Flask on `127.0.0.1` in a
+  background thread (localhost stays active), launches the selected tunnel, parses and prints
+  the generated public `https://…` link (camera `/` and `/live`), and stops both the tunnel
+  and the local server on `Ctrl+C`.
+- **Automatic tunnel client download**: `cloudflared` and `ngrok` are downloaded from their
+  official URLs into `.tools/` (Git-ignored) when missing, with a progress indicator, because
+  `pip` cannot install standalone Go binaries and Kali does not ship `cloudflared`.
+  `python3 Amon-Eye.py --install-tools` pre-downloads both.
+- **Ngrok authtoken flow**: prompts `Enter your auth-token:` (hidden input), saves it in the
+  background with `ngrok config add-authtoken <token>` and then starts the tunnel with
+  `--log=stdout --log-format=logfmt` and `--upstream-tls-verify=false` for the self-signed
+  local HTTPS server.
+- Main menu split into `[1] Start server on LAN` and `[2] Start server on WAN`; the separate
+  bind-address option is removed (LAN = `0.0.0.0`, WAN = `127.0.0.1`) and the remaining
+  options are renumbered (`[3]` captures, `[4]` port, `[5]` capture folder, `[6]` template,
+  `[7]` import template, `[8]` HTTPS).
+- Smoke tests for the LAN/WAN menu, tunnel submenu, tunnel command flags (HTTPS/HTTP),
+  public URL parsing for cloudflared/ngrok, ngrok token configuration and local `.tools`
+  lookup.
+
+- `BIND_HOST` setting (default `0.0.0.0`) for LAN exposure, now driven by the dedicated
+  `[1] Start server on LAN` option; WAN sessions use `WAN_LOCAL_HOST = 127.0.0.1`.
 - Startup links for this machine and every detected LAN address, plus a phone/tunnel HTTPS
   reminder and an amber warning when LAN exposure is on.
 - `X-Accel-Buffering: no` header on `/stream` so proxies and tunnels forward live frames
   without buffering.
 - Startup warning when **ufw** is enabled and seems to block the server port, with the exact
   `sudo ufw allow <port>/tcp` command to run.
-- Smoke tests for the default LAN binding, bind address switching and LAN IP detection.
+- Smoke tests for the LAN binding, LAN IP detection and local `.tools` lookup.
 - README section on LAN and Internet access (tunnels, firewall, secure-context rules).
 - Self-signed **HTTPS mode enabled by default** (menu `[8]` toggles it off, `HTTPS_ENABLED`):
   generates `certs/cert.pem` and `certs/key.pem` with `openssl` (SAN covers `localhost`,
@@ -36,9 +57,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `ngrok` setup (free authtoken) and the HTTPS upstream command
   `ngrok http https://127.0.0.1:3333` are documented too. Serveo is marked as not
   recommended because its free SSH relay is unreliable.
-- The startup public-sharing tip now detects the installed tunnel client: it prints the
-  `cloudflared` command when available, the `ngrok` command when only `ngrok` is installed,
-  and an install hint when neither is present (`tunnel_tool()` / `tunnel_tip()`).
+- The LAN startup screen now points to `[2] Start server on WAN` for public sharing instead
+  of printing manual tunnel commands; tunnel commands are built automatically by the WAN
+  session (`tunnel_command()`).
 - LAN address detection now lists only real network interfaces and skips loopback, VMware,
   libvirt, Docker and VPN bridges; the default-route address is shown first.
 - The startup screen no longer shows the `[boot]`/`[core]` loading progress bars; the

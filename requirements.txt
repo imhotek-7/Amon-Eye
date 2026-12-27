@@ -1,7 +1,6 @@
 # Python dependencies (installed by pip).
+# pip only installs Python packages: cloudflared and ngrok are standalone binaries
+# and cannot be installed by pip. Amon-Eye downloads the official binaries automatically
+# into .tools/ the first time you start a WAN session (menu [2]), or run:
+#   python3 Amon-Eye.py --install-tools
 Flask>=3.0,<4.0
-
-# External system tools (required or recommended, not installable with pip):
-# - openssl: generates the default self-signed HTTPS certificate (preinstalled on Arch and Kali).
-# - cloudflared: public HTTPS tunnel, no account needed. NOT preinstalled on Kali; see README Installation.
-# - ngrok: optional public HTTPS tunnel alternative; requires a free account and authtoken.
