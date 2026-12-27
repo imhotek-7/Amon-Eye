@@ -7,6 +7,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `Bind address` setting (`BIND_HOST`, default `0.0.0.0`) and menu option `[7]` to switch
+  between LAN exposure (`0.0.0.0`) and local-only mode (`127.0.0.1`).
+- Startup links for this machine and every detected LAN address, plus a phone/tunnel HTTPS
+  reminder and an amber warning when LAN exposure is on.
+- `X-Accel-Buffering: no` header on `/stream` so proxies and tunnels forward live frames
+  without buffering.
+- Smoke tests for the default LAN binding, bind address switching and LAN IP detection.
+- README section on LAN and Internet access (tunnels, firewall, secure-context rules).
+
+### Fixed
+
+- Other devices on the LAN could not open the server because Flask only listened on
+  `127.0.0.1`.
+
 ### Planned
 
 - Optional launch password stored as a local hash.

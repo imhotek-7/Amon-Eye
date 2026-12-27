@@ -10,6 +10,8 @@ import os
 import tempfile
 # Import unittest to define standard test cases.
 import unittest
+# Import mock to fake keyboard input in terminal menu handlers.
+from unittest import mock
 # Import Path to locate the project root reliably.
 from pathlib import Path
 
@@ -210,6 +212,40 @@ class AmonEyeSmokeTests(unittest.TestCase):
         self.assertIn(b"Content-Type: image/jpeg", chunk)
         # The chunk must contain the stored JPEG bytes.
         self.assertIn(b"\xff\xd8STREAM", chunk)
+
+    # Check that binding defaults to the LAN and can be switched to local only.
+    def test_bind_host_defaults_to_lan_and_can_change(self):
+        # The default bind address must expose the server to the local network.
+        self.assertEqual(self.mod.BIND_HOST, "0.0.0.0")
+        # LAN exposure must be reported as active for the wildcard address.
+        self.assertTrue(self.mod.is_lan_exposed())
+        # Simulate the user typing 127.0.0.1 in the bind address prompt.
+        with mock.patch("builtins.input", return_value="127.0.0.1"):
+            # Run the bind address change handler.
+            self.mod.change_bind_host()
+        # The bind address must now be local only.
+        self.assertEqual(self.mod.BIND_HOST, "127.0.0.1")
+        # LAN exposure must be reported as inactive.
+        self.assertFalse(self.mod.is_lan_exposed())
+        # Simulate an unsupported bind address entry.
+        with mock.patch("builtins.input", return_value="192.168.1.50"):
+            # Run the handler again; the unsupported value must be rejected.
+            self.mod.change_bind_host()
+        # The previous bind address must be kept.
+        self.assertEqual(self.mod.BIND_HOST, "127.0.0.1")
+
+    # Check that LAN address detection returns a clean list of IPv4 addresses.
+    def test_lan_ip_detection(self):
+        # Ask the module for the detected LAN addresses.
+        ips = self.mod.get_lan_ips()
+        # The helper must always return a list.
+        self.assertIsInstance(ips, list)
+        # Every returned entry must be a non-loopback IPv4 string.
+        for ip in ips:
+            # Loopback addresses must never be advertised as LAN links.
+            self.assertFalse(ip.startswith("127."))
+            # The address must contain four numeric parts.
+            self.assertEqual(len(ip.split(".")), 4)
 
 
 # Run the tests when the file is executed directly.
