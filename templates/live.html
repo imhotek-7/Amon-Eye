@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Amon-Eye — live viewer page. Watch the camera feed streamed by the local Amon-Eye server. Ethical use only.">
+    <meta name="theme-color" content="#0b0b0f">
+    <title>Live Stream — Amon-Eye</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        /* Live viewer specific styles */
+        .live-card {
+            padding: clamp(16px, 3vw, 22px);
+        }
+
+        .live-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .live-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 12px;
+            border: 1px solid rgba(255, 77, 92, .55);
+            border-radius: 999px;
+            background: rgba(225, 29, 46, .16);
+            color: #fff;
+            font-size: .74rem;
+            font-weight: 800;
+            letter-spacing: .14em;
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff4d5c;
+            box-shadow: 0 0 0 0 rgba(255, 77, 92, .7);
+            animation: pulse 1.6s ease-out infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 77, 92, .7); }
+            100% { box-shadow: 0 0 0 10px rgba(255, 77, 92, 0); }
+        }
+
+        .live-status {
+            color: var(--muted);
+            font-size: .85rem;
+            font-weight: 600;
+        }
+
+        .live-status.ok {
+            color: var(--ok);
+        }
+
+        .live-stage {
+            position: relative;
+            aspect-ratio: 4 / 3;
+            width: 100%;
+            overflow: hidden;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: #050508;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .live-stage img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        .live-placeholder {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 20px;
+            text-align: center;
+            background:
+                radial-gradient(500px 260px at 50% 40%, rgba(225, 29, 46, .14), transparent 70%),
+                #07070b;
+        }
+
+        .live-placeholder-title {
+            margin: 0;
+            color: var(--text);
+            font-weight: 700;
+        }
+
+        .live-placeholder .muted {
+            margin: 0;
+            max-width: 48ch;
+            font-size: .86rem;
+        }
+
+        .live-stage.has-frame .live-placeholder {
+            display: none;
+        }
+
+        .live-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 14px;
+        }
+
+        .live-stage:fullscreen {
+            border-radius: 0;
+            border: none;
+            background: #000;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .live-dot {
+                animation: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <section class="disclaimer" role="note" aria-label="Ethical warning">
+            <p class="disclaimer-title">⚠️ Disclaimer — ethical use only</p>
+            <p>
+                This live viewer is part of the <strong>Amon-Eye</strong> educational hacking lab.
+                It displays the camera feed sent by a camera page open on this server. The frames are kept in
+                memory only and are <strong>not recorded</strong> by the live mode.
+                Use it <strong>only on your own devices</strong> or with the explicit permission
+                of the person concerned. No capture or broadcast without consent.
+                Any malicious use is illegal.
+            </p>
+            <p class="disclaimer-note">
+                When this page is opened, the server terminal shows the visitor's IP address, approximate
+                location (IP looked up via ip-api.com) and operating system. Close the tab to leave the stream.
+            </p>
+        </section>
+
+        <header class="hero">
+            <p class="kicker">Amon-Eye · live viewer</p>
+            <h1>Live Stream</h1>
+            <p class="subtitle">
+                This page shows what the camera sees in real time. Keep the camera page (<code>/</code>) open
+                on the device being watched and allow camera access — the feed appears here automatically.
+            </p>
+        </header>
+
+        <section class="card live-card">
+            <div class="live-bar">
+                <span class="live-badge"><span class="live-dot" aria-hidden="true"></span>LIVE</span>
+                <span id="liveStatus" class="live-status">Connecting to the live stream…</span>
+            </div>
+
+            <div id="liveStage" class="live-stage">
+                <img id="liveImage" alt="Live camera stream">
+                <div id="livePlaceholder" class="live-placeholder">
+                    <p class="live-placeholder-title">Waiting for camera frames…</p>
+                    <p class="muted">
+                        Open the camera page (<code>/</code>) on the device being watched and allow camera access.
+                    </p>
+                </div>
+            </div>
+
+            <div class="live-actions">
+                <button id="reloadBtn" class="btn btn-primary" type="button">Reload stream</button>
+                <button id="fullscreenBtn" class="btn btn-ghost" type="button">Fullscreen</button>
+            </div>
+        </section>
+
+        <footer class="footer">
+            <span>Amon-Eye · live viewer</span>
+            <span>Ethical use only — your devices or explicit consent.</span>
+        </footer>
+    </main>
+
+    <script>
+        // Elements of the live viewer page.
+        const img = document.getElementById("liveImage");
+        const stage = document.getElementById("liveStage");
+        const statusEl = document.getElementById("liveStatus");
+        const reloadBtn = document.getElementById("reloadBtn");
+        const fullscreenBtn = document.getElementById("fullscreenBtn");
+        let retryTimer = null;
+
+        // Update the status line next to the LIVE badge.
+        function setLiveStatus(text, isLive) {
+            statusEl.textContent = text;
+            statusEl.classList.toggle("ok", Boolean(isLive));
+        }
+
+        // Connect (or reconnect) the image element to the MJPEG stream.
+        function connect() {
+            if (retryTimer) {
+                clearTimeout(retryTimer);
+                retryTimer = null;
+            }
+            stage.classList.remove("has-frame");
+            setLiveStatus("Connecting to the live stream…", false);
+            img.src = "/stream?t=" + Date.now();
+        }
+
+        // The first frame arrived: hide the placeholder and show the live status.
+        img.addEventListener("load", function () {
+            stage.classList.add("has-frame");
+            setLiveStatus("Live — receiving frames from the camera page.", true);
+        });
+
+        // The stream failed (server stopped or network issue): retry every 2 seconds.
+        img.addEventListener("error", function () {
+            stage.classList.remove("has-frame");
+            setLiveStatus("Stream unavailable — retrying in 2 seconds…", false);
+            if (retryTimer) clearTimeout(retryTimer);
+            retryTimer = setTimeout(connect, 2000);
+        });
+
+        if (reloadBtn) reloadBtn.addEventListener("click", connect);
+
+        if (fullscreenBtn && stage) {
+            fullscreenBtn.addEventListener("click", function () {
+                if (document.fullscreenElement) {
+                    document.exitFullscreen();
+                } else if (stage.requestFullscreen) {
+                    stage.requestFullscreen();
+                }
+            });
+        }
+
+        // Start loading the stream when the page opens.
+        connect();
+    </script>
+</body>
+</html>

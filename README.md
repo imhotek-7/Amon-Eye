@@ -1,0 +1,432 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="Amon-Eye — educational camera lab" width="100%">
+</p>
+
+# Amon-Eye
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org/)
+[![Flask 3.x](https://img.shields.io/badge/Flask-3.x-000000.svg)](https://flask.palletsprojects.com/)
+[![Platform: Linux / macOS](https://img.shields.io/badge/Platform-Linux%20%2F%20macOS-informational.svg)](#requirements)
+
+**Amon-Eye** is an educational camera lab that shows, transparently, how a web page can
+request access to a device's camera through the browser (`getUserMedia`) and what can be
+done with the captured frames. It combines a terminal menu, a local Flask server, a camera
+page and a live viewer page.
+
+> [!WARNING]
+> **Ethical use only.** Amon-Eye is meant to be used on **your own devices** or with the
+> **explicit consent** of the person being filmed. No capture, recording or broadcast
+> without consent. Any malicious use is illegal. The camera page, the live viewer and
+> imported templates all display an ethical disclaimer.
+
+---
+
+## Table of contents
+
+- [Overview](#overview)
+- [Features](#features)
+- [Capture modes](#capture-modes)
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Templates](#templates)
+- [Live stream guide](#live-stream-guide)
+- [Configuration](#configuration)
+- [HTTP API](#http-api)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [Security and privacy](#security-and-privacy)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
+- [Author](#author)
+
+---
+
+## Overview
+
+Amon-Eye is a small, self-contained lab for learning how browser camera access works:
+
+- a **terminal menu** to choose the mode, port, capture folder and showcase template;
+- a **local Flask server** bound to `127.0.0.1` that serves pages and receives frames;
+- a **camera page** that requests camera access with `getUserMedia` and sends frames
+  according to the active mode;
+- a **live viewer** page (`/live`) that displays the camera feed in near real time.
+
+Everything is designed to stay on your machine: captures are written to the local
+`captures/` folder (or kept in memory for the live mode), and the terminal prints a clean,
+readable log of what happens. The only external request is the optional approximate IP
+geolocation lookup (`ip-api.com`) printed in the terminal when a page is opened.
+
+The project is intentionally small and heavily commented, so it can be read and understood
+by learners.
+
+## Features
+
+- **Three server modes**: image capture, video recording and live stream.
+- **Terminal UI** with a block-letter banner, animated progress bars and a light sweep.
+- **Built-in templates**: default showcase, Christmas, Birthday and New Year — plus import
+  of your own HTML page with automatic injection of the ethical disclaimer and camera
+  harness.
+- **Live viewer** with a pulsing `LIVE` badge, placeholder, fullscreen and automatic
+  reconnection.
+- **Visitor log** in the terminal: IP address (supports `CF-Connecting-IP` and
+  `X-Forwarded-For`), approximate location, operating system and browser.
+- **No front-end framework**: plain HTML, CSS and vanilla JavaScript.
+- **Smoke tests** covering every server mode without needing a camera or browser.
+
+## Capture modes
+
+Choosing **[1] Start server** opens a mode submenu:
+
+| Mode | Menu | What happens | Output |
+|---|---|---|---|
+| **Image capture** | `1` | The browser sends one JPEG frame per second (JSON + base64). | `captures/capture-YYYYMMDD-HHMMSS-ffffff.jpg` |
+| **Video recording** | `2` | The browser records the camera stream with `MediaRecorder` and uploads a chunk every second. | `captures/video-YYYYMMDD-HHMMSS-ffffff.webm` (or `.mp4` when the browser records MP4) |
+| **Live stream** | `3` | The browser sends small JPEG frames sequentially (~10 fps target) kept in memory. | Nothing on disk; watch at `/live` |
+
+### Image capture
+
+- 1 frame per second, 640×480 canvas, JPEG quality 0.8.
+- The terminal prints one line per frame:
+  `[capture] captures received -> capture-….jpg (total: N)`.
+
+### Video recording
+
+- Uses `MediaRecorder` with the best supported format (`video/webm;codecs=vp9`,
+  `video/webm;codecs=vp8`, `video/webm`, then `video/mp4`).
+- Chunks are uploaded in order and appended to the file on the server, so the video is
+  already saved while recording.
+- The terminal prints `[video] recording started -> …` and
+  `[video] recording saved -> … (N bytes)`.
+
+### Live stream
+
+- Frames are 480×360, JPEG quality 0.55, sent as raw binary (`Content-Type: image/jpeg`)
+  with no base64 overhead.
+- The next frame is scheduled only after the previous upload finishes, so requests never
+  pile up on slow networks or tunnels.
+- Frames are kept in memory only — nothing is written to `captures/` in this mode.
+- The terminal prints:
+  `[live] viewer opened /live (mode: live)`.
+
+## How it works
+
+```text
+┌──────────────────────────── Browser (camera page /) ────────────────────────────┐
+│  getUserMedia({ video: true, audio: false })                                     │
+│  GET /api/mode  ──►  {"mode": "images" | "video" | "live", …}                    │
+│                                                                                  │
+│  images: canvas → toDataURL(JPEG)   → POST /frame (JSON)                         │
+│  live:   canvas → toBlob(JPEG)      → POST /frame (raw image/jpeg)               │
+│  video:  MediaRecorder → Blob/base64 → POST /video/start, /video/chunk, stop     │
+└──────────────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+┌──────────────────────────── Flask server (127.0.0.1) ────────────────────────────┐
+│  /            → serves templates/index.html and logs the visit                   │
+│  /frame       → saves JPG (images) · stores in memory (live) · 409 (video)       │
+│  /api/mode    → current mode + live stream settings                              │
+│  /live        → serves templates/live.html                                       │
+│  /stream      → MJPEG stream (multipart/x-mixed-replace) of the latest frame     │
+│  /video/*     → creates/appends/closes the recording file                        │
+└──────────────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+                         captures/  (local files)  +  terminal log
+```
+
+The server is threaded, so the camera page, the live viewer and video uploads can run in
+parallel. The latest live frame is shared safely with a `threading.Condition`, which wakes
+streaming viewers as soon as a new frame arrives.
+
+A few implementation notes:
+
+- The camera page uses a hidden `<video id="preview">` and a hidden `<canvas id="snap">`;
+  nothing is displayed by the default showcase page beyond the status strip.
+- The live canvas is drawn at `LIVE_WIDTH × LIVE_HEIGHT` (default 480×360) and encoded with
+  `canvas.toBlob()` to avoid base64 overhead.
+- Video chunks are uploaded one at a time through a Promise queue so segments stay in order.
+- `templates/index.html` is the page actually served; presets are copied over it from the
+  menu.
+
+## Requirements
+
+- **Python 3.9+** with **Flask 3.x** (tested with Python 3.15 and Flask 3.1.3).
+- A modern browser with `getUserMedia` support (Chrome, Chromium, Firefox, Edge, Safari).
+- A webcam.
+- Linux or macOS is recommended (the terminal uses ANSI escape codes; Windows Terminal
+  supports them too).
+- Node.js is only needed to run the optional JavaScript syntax check.
+
+> `getUserMedia` requires a secure context. `http://127.0.0.1` and `http://localhost` are
+> accepted by browsers; a plain HTTP LAN IP is generally not.
+
+## Installation
+
+```bash
+git clone https://github.com/<your-username>/Amon-Eye.git
+cd Amon-Eye
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Or install Flask globally with your system package manager. On Arch Linux:
+
+```bash
+sudo pacman -S python-flask
+```
+
+## Usage
+
+```bash
+python3 Amon-Eye.py
+```
+
+The terminal displays the animated banner and the main menu:
+
+```text
+[1] Start server (http://127.0.0.1:3333)
+[2] List captures
+[3] Change port (current: 3333)
+[4] Change capture directory (current: captures)
+[5] Change template (current: Merry Christmas)
+[6] Import template (your own index.html)
+[a] About
+[0] Exit
+```
+
+### Main menu options
+
+| Option | Description |
+|---|---|
+| `1` | Choose a capture mode, then start the Flask server. Press `Ctrl+C` to stop the server and return to the menu. |
+| `2` | List the latest `.jpg`, `.webm` and `.mp4` files in the capture folder (last 10, sorted by name). |
+| `3` | Change the server port (1024–65535). |
+| `4` | Change the capture directory (`~` is expanded and the folder is created if needed). |
+| `5` | Apply one of the built-in templates to `templates/index.html`. |
+| `6` | Import your own `.html` file as the camera page. The ethical disclaimer and the camera harness are added automatically if missing. |
+| `a` | Show the About section and social links. |
+| `0` | Exit. |
+
+### Starting a session
+
+1. Run `python3 Amon-Eye.py`.
+2. Press `1`, then choose a mode:
+   - `1` — Image capture
+   - `2` — Video recording
+   - `3` — Live stream
+3. Open `http://127.0.0.1:3333/` in your browser and allow camera access.
+4. For the live mode, also open `http://127.0.0.1:3333/live` in another tab (or share the
+   `/live` link when using a tunnel). Keep the camera page open on the device being filmed.
+5. Press `Ctrl+C` in the terminal to stop the server.
+
+Captured files are written to `captures/`:
+
+```bash
+ls -lh captures/
+```
+
+## Templates
+
+The page served on `/` is always `templates/index.html`. Built-in presets live in
+`templates/presets/` and are copied to `templates/index.html` when selected with `[5]`:
+
+| # | Preset | Description |
+|---|---|---|
+| 1 | Default - Hacking Environment | Original showcase page explaining the lab. |
+| 2 | Merry Christmas | Festive page with falling snow. |
+| 3 | Happy Birthday | Festive page with falling confetti. |
+| 4 | Happy New Year | Festive page with twinkling stars. |
+
+At startup, Amon-Eye compares `templates/index.html` with each preset to display the active
+template in the menu. A manually edited or imported page is shown as `Custom`.
+
+### Importing your own template
+
+Choose `[6] Import template` and enter the path to an `.html` or `.htm` file, for example
+`~/my-page.html`. Amon-Eye will:
+
+- inject the ethical disclaimer at the top of `<body>` if it is missing;
+- inject the hidden camera harness (`#preview` video, `#snap` canvas and
+  `/static/camera.js`) if it is missing;
+- warn you in amber when something was added automatically.
+
+The following element IDs are part of the camera harness contract and should be kept if you
+write your own template: `preview`, `placeholder`, `snap`, `startBtn`, `stopBtn`, `status`,
+`captureStatus`. Only `preview` and `snap` are strictly required; the others are optional
+and, when present, let the page display a camera status bar and Start/Stop buttons. Your
+template can use the same `camera.js`; no extra front-end code is needed.
+
+## Live stream guide
+
+1. Start the server in **Live stream** mode (`1` → `3`).
+2. Open `http://127.0.0.1:3333/` on the device whose camera should be streamed and allow
+   access. This page is the source.
+3. Open `http://127.0.0.1:3333/live` in another tab or on another device. This page is the
+   viewer.
+4. To share the viewer over the Internet, expose the local server with a tunnel (for
+   example `cloudflared` or `ngrok`) and open `https://<your-tunnel>/live`. The camera page
+   on `/` must stay open.
+
+> [!NOTE]
+> Live frames are kept in memory and are not recorded. The viewer reconnects automatically
+> every 2 seconds if the stream drops.
+
+### Tuning the live stream
+
+All live settings are constants at the top of `Amon-Eye.py` and are sent to the browser
+through `/api/mode`:
+
+| Constant | Default | Effect |
+|---|---|---|
+| `LIVE_INTERVAL_MS` | `70` | Minimum delay after an upload finishes before the next frame. |
+| `LIVE_WIDTH` | `480` | Width of the live canvas in pixels. |
+| `LIVE_HEIGHT` | `360` | Height of the live canvas in pixels. |
+| `LIVE_QUALITY` | `0.55` | JPEG quality (0–1). Lower is lighter and faster. |
+
+On a slow tunnel or Wi-Fi, lower `LIVE_QUALITY` (e.g. `0.45`), reduce the dimensions
+(e.g. `320×240`) or increase `LIVE_INTERVAL_MS` (e.g. `100`), then restart the server.
+
+## Configuration
+
+| Setting | Location | Default |
+|---|---|---|
+| Server mode | `MODE` in `Amon-Eye.py` | `"images"` |
+| Port | `PORT` in `Amon-Eye.py` (or menu `[3]`) | `3333` |
+| Capture folder | `CAPTURE_DIR` in `Amon-Eye.py` (or menu `[4]`) | `captures` |
+| Social links | `YOUTUBE_URL`, `WHATSAPP_URL`, `DISCORD_URL` in `Amon-Eye.py` | — |
+| Templates | `templates/presets/` | 4 presets |
+| Served page | `templates/index.html` | Merry Christmas preset |
+
+## HTTP API
+
+| Method | Route | Description | Response |
+|---|---|---|---|
+| `GET` | `/` | Camera page (logs the visitor). | HTML |
+| `GET` | `/api/mode` | Active mode and live settings. | JSON |
+| `POST` | `/frame` | Receives a frame: JSON data URL (images) or raw JPEG body (live). | JSON |
+| `GET` | `/live` | Live viewer page. | HTML |
+| `GET` | `/stream` | MJPEG stream of the latest live frame. | `multipart/x-mixed-replace` |
+| `POST` | `/video/start` | Starts a recording file. Body: `{"mime": "video/webm;…"}`. | JSON |
+| `POST` | `/video/chunk` | Appends a base64 chunk. Body: `{"chunk": "…"}`. | JSON |
+| `POST` | `/video/stop` | Closes the current recording. | JSON |
+
+Example `/api/mode` response:
+
+```json
+{
+  "mode": "live",
+  "live_interval_ms": 70,
+  "live_width": 480,
+  "live_height": 360,
+  "live_quality": 0.55
+}
+```
+
+Status codes: `200` success, `400` invalid input, `409` action not allowed in the current
+mode (image frame in video mode, chunk without an active recording), `500` unexpected error.
+
+## Project structure
+
+```text
+Amon-Eye/
+├── Amon-Eye.py                 # Flask server, terminal menu, templates and visitor log
+├── requirements.txt            # Python dependencies (Flask)
+├── LICENSE                     # MIT License
+├── README.md                   # Project documentation
+├── CHANGELOG.md                # Release history
+├── CONTRIBUTING.md             # Contribution guide
+├── SECURITY.md                 # Security policy and known limitations
+├── CODE_OF_CONDUCT.md          # Community guidelines
+├── assets/
+│   └── banner.svg              # README banner
+├── captures/                   # Local captures (Git-ignored, except .gitkeep)
+├── static/
+│   ├── camera.js               # Camera capture logic for the three modes
+│   ├── style.css               # Shared styles (camera page, live viewer)
+│   └── site.js                 # Legacy unused script
+├── templates/
+│   ├── index.html              # Page served on / (currently the Christmas preset)
+│   ├── live.html               # Live viewer page (/live)
+│   └── presets/
+│       ├── default.html
+│       ├── christmas.html
+│       ├── birthday.html
+│       └── new_year.html
+├── tests/
+│   └── test_smoke.py           # Server smoke tests (no camera required)
+└── .github/
+    ├── workflows/ci.yml        # Syntax checks and smoke tests
+    ├── ISSUE_TEMPLATE/         # Issue forms
+    └── PULL_REQUEST_TEMPLATE.md
+```
+
+## Testing
+
+The test suite uses Flask's test client and does not need a camera, a browser or network
+access:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+Additional checks (also run in CI):
+
+```bash
+python3 -m py_compile Amon-Eye.py
+node --check static/camera.js
+```
+
+## Security and privacy
+
+Amon-Eye is a **local educational tool**, not a hardened server. Important points:
+
+- The server listens on `127.0.0.1` only and has **no authentication**.
+- If you expose it through a tunnel, anyone with the link can open `/`, `/live`, watch the
+  stream or post data. Put an authentication layer in front of it if needed.
+- Captures in `captures/` are stored unencrypted on your disk.
+- Geolocation sends the visitor's IP to `ip-api.com` over HTTP; results are cached in memory.
+  Local and private IPs are never sent and are shown as `Local network`.
+- The User-Agent, IP headers and geolocation are approximate or spoofable.
+- Imported templates are served as-is: only import HTML you trust.
+
+Please report security issues privately as described in [SECURITY.md](SECURITY.md).
+
+## Roadmap
+
+- [ ] Optional launch password (stored as a local hash).
+- [ ] WebRTC live streaming option for lower latency and higher frame rate.
+- [ ] Capture folder rotation and cleanup helpers.
+- [ ] Request size limit and stricter input validation.
+- [ ] Player quality selector on the live viewer.
+- [ ] Automated screenshots in the README.
+
+## Contributing
+
+Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue
+or a pull request. In short:
+
+- keep the tool strictly educational and consent-based;
+- keep every page's ethical disclaimer;
+- run the tests and syntax checks before submitting;
+- write code comments and user-facing text in English.
+
+## License
+
+Amon-Eye is released under the [MIT License](LICENSE) — free to use, modify and share, with
+attribution and no warranty.
+
+## Author
+
+**Imhotek7 — The Architect**
+
+- YouTube: <https://www.youtube.com/@Imhotek7>
+- WhatsApp community (Les Architectes): <https://chat.whatsapp.com/GPCe3d3OgPG4gzY1g155ZD>
+- Discord (Les Architectes): <https://discord.gg/xQjdqTBzGs>
+
+Designed and maintained by Imhotek7. Development assisted by an AI coding copilot.

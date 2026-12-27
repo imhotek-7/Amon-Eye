@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Imhotek7/Amon-Eye/security/advisories/new
+    about: Report security issues privately — do not open a public issue.
+  - name: Questions and discussions
+    url: https://github.com/Imhotek7/Amon-Eye/discussions
+    about: Ask questions or share ideas about Amon-Eye.
