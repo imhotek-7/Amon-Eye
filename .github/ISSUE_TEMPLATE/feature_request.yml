@@ -1,0 +1,53 @@
+name: Feature request
+description: Suggest an idea or improvement for Amon-Eye.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for your suggestion! Amon-Eye is an educational lab: features that enable
+        non-consensual capture, stealth or persistence will not be accepted.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What problem would this feature solve? Who would benefit from it?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe how you imagine the feature working.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any other approaches or workarounds you thought about.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Image capture mode
+        - Video recording mode
+        - Live stream mode
+        - Terminal menu
+        - Templates
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: ethics
+    attributes:
+      label: Ethical check
+      options:
+        - label: This feature keeps Amon-Eye transparent and consent-based (visible camera use, disclaimer on every page).
+          required: true
+        - label: This feature does not add stealth, persistence or bypass of browser permissions.
+          required: true

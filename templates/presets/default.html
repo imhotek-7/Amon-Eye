@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Amon-Eye — educational hacking environment: understand how a website requests camera access in the browser and how to protect yourself. Ethical use only.">
+    <meta name="theme-color" content="#0b0b0f">
+    <title>Amon-Eye — Hacking Environment (ethical lab)</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <main class="page">
+        <section class="disclaimer" role="note" aria-label="Ethical warning">
+            <p class="disclaimer-title">⚠️ Disclaimer — ethical use only</p>
+            <p>
+                This page is an <strong>educational hacking environment</strong> (<strong>Amon-Eye</strong>).
+                It shows how a website requests camera access through the browser (<code>getUserMedia</code>).
+                Use it <strong>only on your own devices</strong> or with the explicit written permission
+                of the person concerned. No recording, broadcast or collection without consent.
+                Any malicious use is illegal.
+            </p>
+            <p class="disclaimer-note">
+                Camera access is requested on page load. While the page stays open, the server mode decides what
+                happens: one JPEG frame per second saved in the <code>captures/</code> folder (image capture),
+                a WebM video recorded in the same folder (video recording), or live frames viewable at
+                <code>/live</code> without being saved (live stream). Everything stays on this local server.
+                When the page is opened, the server terminal also shows the visitor's IP address, approximate
+                location (IP looked up via ip-api.com) and operating system. Close the tab to stop the camera.
+            </p>
+        </section>
+
+        <header class="hero">
+            <p class="kicker">Amon-Eye · demo showcase</p>
+            <h1>Hacking Environment</h1>
+            <p class="subtitle">
+                <strong>Amon-Eye — camera hack</strong>: understand how a web page accesses a device's
+                camera, and how to protect yourself.
+            </p>
+            <div class="chips" aria-label="Keywords">
+                <span>Camera hack</span>
+                <span>getUserMedia</span>
+                <span>Local lab · 127.0.0.1</span>
+            </div>
+        </header>
+
+        <section class="grid two-cols">
+            <article class="card">
+                <h2>What is it for?</h2>
+                <p class="muted">A lab to look closely at the mechanism and learn how to defend yourself:</p>
+                <ul class="bullet-list">
+                    <li><strong>Understand <code>getUserMedia</code></strong>: how the browser asks for the camera.</li>
+                    <li><strong>See the permission</strong>: Allow / Block is the real security barrier.</li>
+                    <li><strong>Recognize a trap</strong>: a page that asks for the camera for no reason should raise a flag.</li>
+                    <li><strong>Practice safely</strong>: only on your own devices, within an ethical framework.</li>
+                </ul>
+            </article>
+
+            <article class="card">
+                <h2>What this page does</h2>
+                <ul class="check-list">
+                    <li>Introduces the <strong>Amon-Eye</strong> hacking environment and its educational purpose.</li>
+                    <li>Requests camera access through the browser (<code>getUserMedia</code>).</li>
+                    <li>Captures one JPEG frame per second and sends it to this local Flask server.</li>
+                    <li>Saves each frame in the <code>captures/</code> folder on your machine.</li>
+                </ul>
+
+                <h2 class="second-title">What it does not do</h2>
+                <ul class="cross-list">
+                    <li>Does not send your images to any third-party server.</li>
+                    <li>Does not capture anything if you deny permission.</li>
+                    <li>Does not show or stream your video on the page.</li>
+                    <li>Does not use a fake login page or lure link.</li>
+                </ul>
+            </article>
+        </section>
+
+        <footer class="footer">
+            <span>Amon-Eye · educational hacking environment</span>
+            <span>Ethical use only — your devices or explicit consent.</span>
+        </footer>
+    </main>
+
+    <video id="preview" class="offscreen-video" autoplay playsinline muted></video>
+    <canvas id="snap" width="640" height="480" hidden></canvas>
+
+    <script src="/static/camera.js" defer></script>
+</body>
+</html>

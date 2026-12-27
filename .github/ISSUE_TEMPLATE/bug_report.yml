@@ -1,0 +1,88 @@
+name: Bug report
+description: Report a bug or unexpected behavior in Amon-Eye.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug!
+        Please do **not** include personal captures, private IP addresses, tokens or other sensitive data.
+        For security vulnerabilities, use the Security tab instead of opening a public issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+      placeholder: When I select mode ..., the page ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What should have happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the exact steps so the issue can be reproduced.
+      placeholder: |
+        1. Run python3 Amon-Eye.py
+        2. Choose [1] -> [3] Live stream
+        3. Open http://127.0.0.1:3333/
+        4. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Server mode
+      options:
+        - Image capture
+        - Video recording
+        - Live stream
+        - Menu / terminal
+        - Templates
+        - Other / not mode related
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: e.g. Arch Linux, Ubuntu 24.04, macOS 15
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      placeholder: e.g. Firefox 135, Chromium 133, Safari 18
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Python and Flask versions
+      placeholder: e.g. Python 3.12.8, Flask 3.1.3
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Terminal output or error messages
+      description: Paste the relevant terminal lines (remove any personal information).
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this bug has not been reported yet.
+          required: true
+        - label: I removed any personal data or captures from this report.
+          required: true

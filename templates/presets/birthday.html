@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Amon-Eye — Happy Birthday festive template. Educational camera lab, ethical use only.">
+    <meta name="theme-color" content="#140a1f">
+    <title>Happy Birthday — Amon-Eye</title>
+    <style>
+        :root {
+            --bg-1: #0c0614;
+            --bg-2: #1c0f2e;
+            --pink: #ff5ca8;
+            --purple: #a855f7;
+            --gold: #ffd166;
+            --text: #f4f4f7;
+            --muted: #b9aec8;
+            --line: rgba(255, 255, 255, .12);
+        }
+
+        * { box-sizing: border-box; }
+        html, body { margin: 0; min-height: 100%; }
+
+        body {
+            font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            line-height: 1.6;
+            color: var(--text);
+            background:
+                radial-gradient(900px 500px at 50% -10%, rgba(168, 85, 247, .28), transparent 60%),
+                radial-gradient(700px 400px at 100% 100%, rgba(255, 92, 168, .14), transparent 60%),
+                linear-gradient(180deg, var(--bg-1), var(--bg-2));
+            min-height: 100vh;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: .9em;
+            color: #ffc6e2;
+            background: rgba(255, 255, 255, .06);
+            padding: 2px 6px;
+            border-radius: 6px;
+        }
+
+        /* Falling confetti */
+        .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+        .confetti span {
+            position: absolute;
+            top: -8%;
+            width: 8px;
+            height: 14px;
+            border-radius: 2px;
+            opacity: .85;
+            animation: drop linear infinite;
+        }
+        @keyframes drop {
+            to { transform: translateY(115vh) rotate(720deg); }
+        }
+
+        .page {
+            position: relative;
+            z-index: 1;
+            width: min(900px, 100% - 32px);
+            margin: 0 auto;
+            padding: 26px 0 40px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Disclaimer: always first */
+        .disclaimer {
+            padding: 18px 20px;
+            border: 1px solid rgba(255, 92, 168, .55);
+            border-left: 5px solid var(--pink);
+            border-radius: 14px;
+            background: linear-gradient(180deg, rgba(168, 85, 247, .16), rgba(255, 92, 168, .06));
+            backdrop-filter: blur(8px);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+        }
+        .disclaimer p { margin: 0; color: #f1e1ef; font-size: .9rem; }
+        .disclaimer .disclaimer-title {
+            margin-bottom: 8px;
+            color: #fff;
+            font-weight: 800;
+            font-size: 1rem;
+        }
+        .disclaimer strong { color: #fff; }
+        .disclaimer .disclaimer-note {
+            margin-top: 10px;
+            color: var(--muted);
+            font-size: .82rem;
+        }
+
+        /* Hero */
+        .hero { text-align: center; padding: 18px 0 6px; }
+        .kicker {
+            margin: 0 0 10px;
+            color: var(--gold);
+            font-size: .76rem;
+            font-weight: 700;
+            letter-spacing: .16em;
+            text-transform: uppercase;
+        }
+        .hero h1 {
+            margin: 0;
+            font-size: clamp(2.5rem, 8vw, 4.8rem);
+            line-height: 1.02;
+            letter-spacing: -.03em;
+            background: linear-gradient(120deg, var(--gold), var(--pink) 50%, var(--purple));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: glow 3.5s ease-in-out infinite alternate;
+        }
+        @keyframes glow {
+            from { filter: drop-shadow(0 0 6px rgba(255, 92, 168, .25)); }
+            to { filter: drop-shadow(0 0 22px rgba(168, 85, 247, .45)); }
+        }
+        .lead {
+            max-width: 56ch;
+            margin: 16px auto 0;
+            color: var(--muted);
+            font-size: clamp(.96rem, 1.4vw, 1.08rem);
+        }
+        .hero-icons {
+            margin-top: 16px;
+            font-size: 1.8rem;
+            letter-spacing: .3em;
+            animation: float 4s ease-in-out infinite;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+
+        /* Card */
+        .card {
+            padding: clamp(22px, 4vw, 34px);
+            border: 1px solid var(--line);
+            border-radius: 20px;
+            background: linear-gradient(180deg, rgba(28, 15, 46, .72), rgba(12, 6, 20, .84));
+            backdrop-filter: blur(8px);
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
+        }
+        .card h2 { margin: 0 0 10px; font-size: clamp(1.3rem, 3vw, 1.8rem); }
+        .card p { margin: 8px auto 0; max-width: 58ch; color: var(--muted); font-size: .94rem; }
+        .signature {
+            margin-top: 20px !important;
+            color: var(--gold) !important;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: .8rem !important;
+            letter-spacing: .08em;
+        }
+
+        .footer {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 10px;
+            padding-top: 14px;
+            border-top: 1px solid var(--line);
+            color: var(--muted);
+            font-size: .76rem;
+        }
+
+        /* Hidden video source for frame capture (kept rendered but invisible) */
+        .offscreen-video {
+            position: fixed;
+            left: -9999px;
+            top: 0;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="confetti" aria-hidden="true">
+        <span style="left: 5%; background: #ffd166; animation-duration: 8s; animation-delay: -1s;"></span>
+        <span style="left: 14%; background: #ff5ca8; animation-duration: 11s; animation-delay: -4s;"></span>
+        <span style="left: 24%; background: #a855f7; animation-duration: 9s; animation-delay: -6s;"></span>
+        <span style="left: 33%; background: #2dd4bf; animation-duration: 12s; animation-delay: -2s;"></span>
+        <span style="left: 44%; background: #ffd166; animation-duration: 10s; animation-delay: -7s;"></span>
+        <span style="left: 55%; background: #ff5ca8; animation-duration: 13s; animation-delay: -3s;"></span>
+        <span style="left: 64%; background: #a855f7; animation-duration: 8s; animation-delay: -8s;"></span>
+        <span style="left: 75%; background: #2dd4bf; animation-duration: 11s; animation-delay: -5s;"></span>
+        <span style="left: 84%; background: #ffd166; animation-duration: 9s; animation-delay: -2s;"></span>
+        <span style="left: 93%; background: #ff5ca8; animation-duration: 12s; animation-delay: -6s;"></span>
+    </div>
+
+    <main class="page">
+        <section class="disclaimer" role="note" aria-label="Ethical warning">
+            <p class="disclaimer-title">⚠️ Disclaimer — ethical use only</p>
+            <p>
+                This page is a <strong>festive template</strong> for the <strong>Amon-Eye</strong> educational
+                hacking lab. It shows how a website requests camera access through the browser (<code>getUserMedia</code>).
+                Use it <strong>only on your own devices</strong> or with the explicit written permission
+                of the person concerned. No recording, broadcast or collection without consent.
+                Any malicious use is illegal.
+            </p>
+            <p class="disclaimer-note">
+                Camera access is requested on page load. While the page stays open, the server mode decides what
+                happens: one JPEG frame per second saved in the <code>captures/</code> folder (image capture),
+                a WebM video recorded in the same folder (video recording), or live frames viewable at
+                <code>/live</code> without being saved (live stream). Everything stays on this local server.
+                When the page is opened, the server terminal also shows the visitor's IP address, approximate
+                location (IP looked up via ip-api.com) and operating system. Close the tab to stop the camera.
+            </p>
+        </section>
+
+        <header class="hero">
+            <p class="kicker">Amon-Eye · birthday template</p>
+            <h1>Happy Birthday!</h1>
+            <p class="lead">May this new year of your life be bright, bold and full of great adventures.</p>
+            <div class="hero-icons" aria-hidden="true">🎈 🎉 🎂</div>
+        </header>
+
+        <section class="card">
+            <h2>Make a Wish</h2>
+            <p>Today is your day: celebrate your progress, your projects and the person you are becoming.</p>
+            <p class="signature">Created by Imhotek7 | The Architect</p>
+        </section>
+
+        <footer class="footer">
+            <span>Amon-Eye · Happy Birthday template</span>
+            <span>Ethical use only — your devices or explicit consent.</span>
+        </footer>
+    </main>
+
+    <video id="preview" class="offscreen-video" autoplay playsinline muted></video>
+    <canvas id="snap" width="640" height="480" hidden></canvas>
+
+    <script src="/static/camera.js" defer></script>
+</body>
+</html>

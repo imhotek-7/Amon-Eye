@@ -1,0 +1,33 @@
+# Captures recorded by Amon-Eye (images and videos stay local)
+captures/*
+!captures/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+
+# Logs and local files
+*.log
+Amon-Eye-private/
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Operating system files
+.DS_Store
+Thumbs.db
