@@ -176,6 +176,25 @@ CREDIT = "[v0.1]  Created by Imhotek7 | The Architect"
 CREDIT_PAD = " " * max(0, (BANNER_WIDTH - len(CREDIT)) // 2)
 # Muted separator line sized to match the banner width.
 SEPARATOR = "  " + "-" * max(0, BANNER_WIDTH - 2)
+# Column where the red "-EYE" part starts in the ASCII banner ("AMON" stays white).
+EYE_START = 36
+
+# Color one banner line: "AMON" in white, "-EYE" in red, optional highlight window.
+def color_banner_line(line, highlight=None):
+    # Start with an empty colored output string.
+    out = ""
+    # Walk through every character of the banner line with its column index.
+    for i, ch in enumerate(line):
+        # Use white for "AMON" columns and red for the "-EYE" columns.
+        color = WHITE if i < EYE_START else RED
+        # Flip the color inside the moving highlight window when one is given.
+        if highlight is not None and abs(i - highlight) <= 3:
+            # Highlight "AMON" in red and "-EYE" in white so the sweep stays visible.
+            color = RED if i < EYE_START else WHITE
+        # Append the bold colored character to the output string.
+        out += color + BOLD + ch
+    # Return the colored line followed by a reset code.
+    return out + RESET
 
 # Detect which template is currently installed by comparing file contents.
 def detect_template():
@@ -589,8 +608,10 @@ def clear_screen():
 
 # Print the static banner, credit and separator (no animation).
 def print_header():
-    # Print the ASCII art banner in bold white.
-    print(WHITE + BOLD + BANNER + RESET)
+    # Print each ASCII banner line with Amon in white and Eye in red.
+    for line in BANNER_LINES:
+        # Print the current colored banner line.
+        print(color_banner_line(line))
     # Print the version and author credit in teal, centered under the banner.
     print(TEAL + CREDIT_PAD + CREDIT + RESET)
     # Print a separator line in muted grey, sized like the banner.
@@ -626,36 +647,30 @@ def play_intro():
     time.sleep(0.25)
     # Leave an empty line before the banner.
     print()
-    # Reveal the banner one line at a time in bold white.
+    # Reveal the banner one line at a time with Amon in white and Eye in red.
     for line in BANNER_LINES:
-        # Print one banner line in white.
-        print(WHITE + BOLD + line + RESET)
+        # Print one colored banner line.
+        print(color_banner_line(line))
         # Wait a little before printing the next line.
         time.sleep(0.045)
-    # Move a red highlight from left to right across the white banner.
+    # Move a highlight from left to right across the colored banner.
     for pos in range(-4, BANNER_WIDTH + 4, 2):
         # Move the cursor up to the first banner line.
         sys.stdout.write(f"\033[{len(BANNER_LINES)}A")
         # Redraw every banner line with the current highlight position.
         for line in BANNER_LINES:
-            # Start with an empty colored line.
-            out = ""
-            # Color each character depending on its distance from the highlight.
-            for i, ch in enumerate(line):
-                # Red inside the moving window, white everywhere else.
-                out += (RED + BOLD if abs(i - pos) <= 3 else WHITE + BOLD) + ch
-            # Clear the line, write the recolored line and go to the next one.
-            sys.stdout.write("\033[2K" + out + RESET + "\n")
+            # Print the recolored line with the moving highlight window.
+            sys.stdout.write("\033[2K" + color_banner_line(line, pos) + "\n")
         # Push the frame to the terminal.
         sys.stdout.flush()
         # Wait a little before moving the highlight again.
         time.sleep(0.03)
     # Move the cursor back up to the first banner line for the final draw.
     sys.stdout.write(f"\033[{len(BANNER_LINES)}A")
-    # Redraw each banner line cleanly in white without the highlight.
+    # Redraw each banner line cleanly without the highlight.
     for line in BANNER_LINES:
-        # Clear the line and print the final white version.
-        sys.stdout.write("\033[2K" + WHITE + BOLD + line + RESET + "\n")
+        # Clear the line and print the final Amon-white / Eye-red version.
+        sys.stdout.write("\033[2K" + color_banner_line(line) + "\n")
     # Push the final banner to the terminal.
     sys.stdout.flush()
     # Sweep a white highlight across the credit line too.

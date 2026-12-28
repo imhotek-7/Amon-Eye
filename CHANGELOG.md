@@ -12,7 +12,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Brand logo**: the Eye of Horus followed by `Amon` in white and `-Eye` in red now appears
   in the page headers (default showcase, live viewer and every preset), the README banner
   carries the same wordmark, and the Eye of Horus is used as the SVG favicon. The terminal
-  menu keeps its 100% ASCII banner, now in white with an animated red highlight sweep.
+  menu keeps its 100% ASCII banner, with `Amon` in white, `Eye` in red and an animated
+  highlight sweep.
 - **WAN server option** (`[2] Start server on WAN`): opens a tunnel submenu
   (`cloudflared` / `ngrok`), chooses the capture mode, starts Flask on `127.0.0.1` in a
   background thread (localhost stays active), launches the selected tunnel, parses and prints
