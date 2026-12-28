@@ -18,7 +18,7 @@ By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 - **Educational and ethical purpose only.** Do not add stealth, persistence, credential
   theft, evasion, or any feature designed to capture someone without consent.
-- **Keep the ethical disclaimer** on every page, including imported templates.
+- **Keep the ethical disclaimer** on the built-in pages (imported templates are left as-is).
 - **Do not commit captures, personal data, secrets or tokens.** The `captures/` folder is
   Git-ignored for this reason.
 - **English only** in code, comments, UI and documentation.

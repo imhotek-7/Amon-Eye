@@ -1854,46 +1854,6 @@ def change_template():
     # Copy the preset to templates/index.html and update ACTIVE_TEMPLATE.
     apply_template(source, label)
 
-# Insert the ethical disclaimer at the top of the body when it is missing.
-def ensure_disclaimer(html):
-    # Check if the page already has a disclaimer block or ethical reminder.
-    if 'class="disclaimer"' in html.lower() or "ethical use only" in html.lower():
-        # Return the page unchanged and tell the caller nothing was added.
-        return html, False
-    # Build the disclaimer block with inline styles so it works in any template.
-    block = (
-        '<section class="disclaimer" role="note" aria-label="Ethical warning" '
-        'style="margin:16px auto;max-width:900px;padding:16px 20px;border:1px solid #ff4d5c;'
-        'border-left:5px solid #ff4d5c;border-radius:12px;background:#1a0d10;color:#f4f4f7;'
-        'font-family:system-ui,sans-serif;font-size:14px;line-height:1.6;text-align:left;'
-        'position:relative;z-index:9999;">'
-        '<strong style="display:block;margin-bottom:6px;color:#fff;">'
-        '&#9888;&#65039; Disclaimer &mdash; ethical use only</strong>'
-        'This page is an <strong>educational hacking environment</strong> (<strong>Amon-Eye</strong>). '
-        'Camera access is requested through the browser (<code>getUserMedia</code>). Depending on the mode '
-        'chosen by the server operator, frames are saved as JPEGs in <code>captures/</code>, recorded as a '
-        'WebM video in <code>captures/</code>, or streamed live at <code>/live</code> without being saved. '
-        'Everything stays on this local server. '
-        'Use it <strong>only on your own devices</strong> or with the explicit permission of the person concerned. '
-        'No recording, broadcast or collection without consent. Any malicious use is illegal. '
-        'Nothing leaves your machine. When this page is opened, the server terminal displays the visitor\'s '
-        'IP address, approximate location (IP looked up via ip-api.com) and operating system. '
-        'Close the tab to stop the camera.'
-        '</section>'
-    )
-    # Find the opening <body ...> tag in the HTML source.
-    match = re.search(r"<body[^>]*>", html, flags=re.IGNORECASE)
-    # Insert the disclaimer right after <body> when the tag exists.
-    if match:
-        # Build the new HTML with the disclaimer at the top of the body.
-        html = html[:match.end()] + "\n" + block + "\n" + html[match.end():]
-    # Fall back to prepending the block when there is no <body> tag.
-    else:
-        # Add the disclaimer at the very start of the document.
-        html = block + "\n" + html
-    # Return the updated page and tell the caller the disclaimer was added.
-    return html, True
-
 # Insert the hidden camera harness when the page does not load camera.js.
 def ensure_camera(html):
     # Check if the page already loads the camera capture script.
@@ -1956,8 +1916,6 @@ def import_template():
     with open(source, "r", encoding="utf-8", errors="replace") as f:
         # Store the full HTML content in a variable.
         html = f.read()
-    # Add the ethical disclaimer if the imported page does not contain one.
-    html, disclaimer_added = ensure_disclaimer(html)
     # Add the hidden camera harness if the page does not load camera.js.
     html, camera_added = ensure_camera(html)
     # Write the prepared HTML content into templates/index.html.
@@ -1968,10 +1926,6 @@ def import_template():
     ACTIVE_TEMPLATE = "Custom: " + os.path.basename(source)
     # Confirm the import in teal.
     print(TEAL + f"Template imported: {os.path.basename(source)}" + RESET)
-    # Warn in amber when the disclaimer was added automatically.
-    if disclaimer_added:
-        # Tell the user that the ethical disclaimer was injected.
-        print(AMBER + "Ethical disclaimer was missing: it was added automatically." + RESET)
     # Warn in amber when the camera capture script was added automatically.
     if camera_added:
         # Tell the user that the capture script was injected.

@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Imported templates are kept as-is**: Amon-Eye no longer injects an ethical disclaimer
+  into imported HTML, because the template structure is unknown and the insertion could
+  break the page. Only the camera harness is still added when missing.
+
 ### Added
 
 - **Brand logo**: the Eye of Horus followed by `Amon` in white and `-Eye` in red now appears

@@ -47,7 +47,7 @@ body:
     attributes:
       label: Ethical check
       options:
-        - label: This feature keeps Amon-Eye transparent and consent-based (visible camera use, disclaimer on every page).
+        - label: This feature keeps Amon-Eye transparent and consent-based (visible camera use, disclaimer on the built-in pages).
           required: true
         - label: This feature does not add stealth, persistence or bypass of browser permissions.
           required: true

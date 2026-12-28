@@ -17,8 +17,8 @@ page and a live viewer page.
 > [!WARNING]
 > **Ethical use only.** Amon-Eye is meant to be used on **your own devices** or with the
 > **explicit consent** of the person being filmed. No capture, recording or broadcast
-> without consent. Any malicious use is illegal. The camera page, the live viewer and
-> imported templates all display an ethical disclaimer.
+> without consent. Any malicious use is illegal. The built-in camera page and the live viewer
+> display an ethical disclaimer.
 
 ---
 
@@ -78,8 +78,7 @@ by learners.
 - **Terminal UI** with a block-letter banner, a line-by-line reveal, a light sweep and a
   smooth menu reveal (no loading progress bars).
 - **Built-in templates**: default showcase, Christmas, Birthday and New Year — plus import
-  of your own HTML page with automatic injection of the ethical disclaimer and camera
-  harness.
+  of your own HTML page with automatic injection of the camera harness when missing.
 - **LAN and WAN server options**: `[1] Start server on LAN` binds `0.0.0.0` and prints the
   LAN links; `[2] Start server on WAN` keeps a localhost server active, launches
   `cloudflared` or `ngrok` automatically and shows the generated public `https://` link (see
@@ -202,7 +201,7 @@ A few implementation notes:
 ## Installation
 
 ```bash
-git clone https://github.com/<your-username>/Amon-Eye.git
+git clone https://github.com/imhotek-7/Amon-Eye.git
 cd Amon-Eye
 
 python3 -m venv .venv
@@ -285,7 +284,7 @@ The terminal displays the animated banner and the main menu:
 | `4` | Change the server port (1024–65535). |
 | `5` | Change the capture directory (`~` is expanded and the folder is created if needed). |
 | `6` | Apply one of the built-in templates to `templates/index.html`. |
-| `7` | Import your own `.html` file as the camera page. The ethical disclaimer and the camera harness are added automatically if missing. |
+| `7` | Import your own `.html` file as the camera page (kept as-is). The camera harness is added automatically if missing. |
 | `8` | Toggle the self-signed HTTPS server (on by default). HTTPS generates a fresh certificate covering `localhost` and the LAN IPs in `certs/` with `openssl`; disabling it switches to plain HTTP (local-only camera prompts). |
 | `a` | Show the About section and social links. |
 | `0` | Exit. |
@@ -355,10 +354,12 @@ template in the menu. A manually edited or imported page is shown as `Custom`.
 Choose `[6] Import template` and enter the path to an `.html` or `.htm` file, for example
 `~/my-page.html`. Amon-Eye will:
 
-- inject the ethical disclaimer at the top of `<body>` if it is missing;
 - inject the hidden camera harness (`#preview` video, `#snap` canvas and
   `/static/camera.js`) if it is missing;
-- warn you in amber when something was added automatically.
+- warn you in amber when the harness was added automatically;
+- leave the rest of your HTML untouched — no disclaimer is injected, because Amon-Eye
+  does not know your page structure and could break it. Add your own ethical notice if you
+  want one.
 
 The following element IDs are part of the camera harness contract and should be kept if you
 write your own template: `preview`, `placeholder`, `snap`, `startBtn`, `stopBtn`, `status`,
@@ -721,7 +722,7 @@ Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) before openin
 or a pull request. In short:
 
 - keep the tool strictly educational and consent-based;
-- keep every page's ethical disclaimer;
+- keep the ethical disclaimer on the built-in pages;
 - run the tests and syntax checks before submitting;
 - write code comments and user-facing text in English.
 

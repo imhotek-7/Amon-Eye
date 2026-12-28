@@ -14,7 +14,7 @@
 
 - [ ] I read [CONTRIBUTING.md](../CONTRIBUTING.md) and [SECURITY.md](../SECURITY.md).
 - [ ] The change keeps the educational, consent-based purpose of Amon-Eye.
-- [ ] Ethical disclaimers are still displayed on every page.
+- [ ] Ethical disclaimers are still displayed on the built-in pages.
 - [ ] No captures, personal data, secrets or tokens are included.
 - [ ] Code, comments, UI text and documentation are in English.
 - [ ] `python3 -m py_compile Amon-Eye.py` passes.
